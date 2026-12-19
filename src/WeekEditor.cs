@@ -223,6 +223,7 @@ namespace ChineseWeeklyPlanner
                 WriteAtomic(remarksPath, remarks);
                 if (!String.Equals(ReadText(remarksPath), remarks, StringComparison.Ordinal))
                     throw new InvalidOperationException("备注多行文本保存失败。");
+                TaskTests.Run(testRoot);
                 Console.WriteLine("WeekEditor self-test: PASS");
                 return 0;
             }

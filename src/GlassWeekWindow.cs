@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -17,7 +17,7 @@ namespace ChineseWeeklyPlanner
 {
     // Plan editing is delegated to --slot. The embedded quick-notes panel
     // owns notes.txt; this window also remembers its bounds and split width.
-    internal sealed class GlassWeekWindow : Window
+    internal sealed partial class GlassWeekWindow : Window
     {
         private readonly string dataRoot;
         private readonly string settingsFile;
@@ -37,6 +37,8 @@ namespace ChineseWeeklyPlanner
         private readonly Border[] dayBorders = new Border[7];
         private readonly TextBlock[] dayNames = new TextBlock[7];
         private readonly TextBlock[] dayDates = new TextBlock[7];
+        private readonly Border[] todayBadges = new Border[7];
+        private int todayColumn = -1, activePeriod = -1;
         private readonly DispatcherTimer refreshTimer;
         private readonly DispatcherTimer contentChangeTimer;
         private readonly DispatcherTimer settingsTimer;
@@ -74,6 +76,7 @@ namespace ChineseWeeklyPlanner
 
         internal bool PrepareForShutdown()
         {
+            if (finishRename!=null) finishRename(true);
             if (!quickNotes.TrySave(true)) return false;
             SaveSettings(true);
             return true;
@@ -112,8 +115,8 @@ namespace ChineseWeeklyPlanner
             quickNotesVisible = visible;
             // Expanding a planner the user has narrowed must not enlarge or
             // move it. In that case the seven columns share the available room.
-            MinWidth = visible ? Math.Min(1120, Math.Max(802, Width)) : 802;
             UpdateQuickNotesLayout();
+            if(visible && IsVisible)RevealNotes();
             quickNotes.SetOwnerVisible(visible && IsVisible);
             QueueSettingsSave();
             return true;
@@ -121,12 +124,19 @@ namespace ChineseWeeklyPlanner
 
         private void RememberNotesWidth()
         {
-            if (quickNotesVisible && IsFinite(quickNotes.ActualWidth) && quickNotes.ActualWidth >= 240)
+            if (quickNotesVisible && IsFinite(quickNotes.ActualWidth) && quickNotes.ActualWidth >= 168)
                 rememberedNotesWidth = quickNotes.ActualWidth;
         }
 
         private void UpdateQuickNotesLayout()
         {
+            // Keep the seven columns and navigation in view at small sizes.
+            double scale = Math.Min(1, Math.Min((Width - 44) / 760, (Height - 32) / 376));
+            scale = Math.Max(.78,scale);
+            var layout = (Grid)surface.Child;
+            if(Math.Abs(layout.LayoutTransform.Value.M11-scale)>.0001)
+                layout.LayoutTransform = scale>=1 ? Transform.Identity : new ScaleTransform(scale,scale);
+            double contentWidth = Math.Max(756, (Width - 44) / scale);
             quickNotes.Visibility = quickNotesVisible ? Visibility.Visible : Visibility.Collapsed;
             notesSplitter.Visibility = quickNotesVisible ? Visibility.Visible : Visibility.Collapsed;
             string action = quickNotesVisible ? "收起右侧随心记" : "展开右侧随心记";
@@ -134,20 +144,19 @@ namespace ChineseWeeklyPlanner
             AutomationProperties.SetName(notesToggle, action);
             if (!quickNotesVisible)
             {
-                calendarColumn.MinWidth = 760;
+                calendarColumn.MinWidth = 750;
                 splitterColumn.MinWidth = 0;
                 splitterColumn.Width = new GridLength(0);
                 notesColumn.MinWidth = 0;
                 notesColumn.Width = new GridLength(0);
                 return;
             }
-            double contentWidth = Math.Max(760, Width - 42);
-            double weekMinimum = Math.Min(760, Math.Max(0, contentWidth - 258));
+            double weekMinimum = Math.Min(720, Math.Max(552, contentWidth * .66));
             calendarColumn.MinWidth = weekMinimum;
             splitterColumn.Width = new GridLength(18);
-            notesColumn.MinWidth = 240;
-            notesColumn.MaxWidth = Math.Max(240, contentWidth - weekMinimum - 18);
-            notesColumn.Width = new GridLength(Math.Min(Math.Max(240, rememberedNotesWidth), notesColumn.MaxWidth));
+            notesColumn.MinWidth = 168;
+            notesColumn.MaxWidth = Math.Max(168, contentWidth - weekMinimum - 18);
+            notesColumn.Width = new GridLength(Math.Min(Math.Max(168, rememberedNotesWidth), notesColumn.MaxWidth));
         }
 
         internal void SetBackgroundSuspended(bool suspended)
@@ -196,9 +205,9 @@ namespace ChineseWeeklyPlanner
             settingsFile = System.IO.Path.Combine(dataRoot, "week-window.ini");
             Title = title;
             Width = 1440;
-            Height = 570;
-            MinWidth = 1120;
-            MinHeight = 430;
+            Height = 655;
+            MinWidth = 640;
+            MinHeight = 338;
             FontFamily = new FontFamily("Microsoft YaHei UI");
             FontSize = 14;
             FontWeight = FontWeights.Normal;
@@ -216,17 +225,18 @@ namespace ChineseWeeklyPlanner
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
             TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
 
-            surface = new Border
+            surface = new SmoothBorder
             {
                 Margin = new Thickness(1),
-                CornerRadius = new CornerRadius(21),
-                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(46),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brush(90,255,255,255),
                 Background = GlassGradient(),
-                Padding = new Thickness(20, 17, 20, 11)
+                Padding = new Thickness(19, 16, 19, 10)
             };
             Content = surface;
             Grid layout = new Grid();
-            layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(69) });
+            layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(94) });
             layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             surface.Child = layout;
 
@@ -234,6 +244,8 @@ namespace ChineseWeeklyPlanner
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.Height=44;
+            header.VerticalAlignment=VerticalAlignment.Top;
             layout.Children.Add(header);
 
             StackPanel titleArea = new StackPanel
@@ -270,17 +282,18 @@ namespace ChineseWeeklyPlanner
             header.Children.Add(navigation);
             Button previous = MakeButton("上周", "查看上一周", 59, buttonStyle);
             previous.Click += delegate { Navigate(-1); };
-            navigation.Children.Add(previous);
+            previous.BorderThickness=new Thickness(0);navigation.Children.Add(previous);
             Button current = MakeButton("本周", "回到本周", 59, buttonStyle);
             current.Click += delegate { weekOffset = 0; RefreshPlans(true); };
             navigation.Children.Add(current);
             Button next = MakeButton("下周", "查看下一周", 59, buttonStyle);
             next.Click += delegate { Navigate(1); };
-            navigation.Children.Add(next);
+            next.BorderThickness=new Thickness(0);navigation.Children.Add(next);
             notesToggle = MakeButton("随心记", "收起右侧随心记", 76, buttonStyle);
             notesToggle.Margin = new Thickness(14, 0, 0, 0);
             notesToggle.Click += delegate { ToggleQuickNotes(); };
             navigation.Children.Add(notesToggle);
+            PrepareEntry(layout,navigation,buttonStyle);
 
             StackPanel windowControls = new StackPanel
             {
@@ -306,7 +319,7 @@ namespace ChineseWeeklyPlanner
             splitterColumn = new ColumnDefinition { Width = new GridLength(18) };
             combined.ColumnDefinitions.Add(calendarColumn);
             combined.ColumnDefinitions.Add(splitterColumn);
-            notesColumn = new ColumnDefinition { Width = new GridLength(300), MinWidth = 240 };
+            notesColumn = new ColumnDefinition { Width = new GridLength(300), MinWidth = 168 };
             combined.ColumnDefinitions.Add(notesColumn);
             Grid.SetRow(combined, 1);
             layout.Children.Add(combined);
@@ -339,17 +352,17 @@ namespace ChineseWeeklyPlanner
             calendar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });
             for (int day = 0; day < 7; day++)
                 calendar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            calendar.RowDefinitions.Add(new RowDefinition { Height = new GridLength(58) });
+            calendar.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
             for (int period = 0; period < periods.Length; period++)
                 calendar.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             combined.Children.Add(calendar);
 
             for (int day = 0; day < 7; day++)
             {
-                Border dayBorder = new Border
+                Border dayBorder = new SmoothBorder
                 {
                     Margin = new Thickness(3, 0, 3, 5),
-                    CornerRadius = new CornerRadius(12),
+                    CornerRadius = new CornerRadius(20),
                     Padding = new Thickness(4, 5, 4, 4),
                     BorderThickness = new Thickness(1),
                     BorderBrush = Brush(80, 255, 255, 255),
@@ -373,7 +386,27 @@ namespace ChineseWeeklyPlanner
                     Margin = new Thickness(0, 1, 0, 0)
                 };
                 dayHeader.Children.Add(name);
-                dayHeader.Children.Add(date);
+                var caption = new StackPanel { Orientation=Orientation.Horizontal };
+                caption.Children.Add(date);
+                var badge = new Border {
+                    Background=Brush(255,10,111,101), CornerRadius=new CornerRadius(9),
+                    Padding=new Thickness(5,0,5,1), Margin=new Thickness(4,0,0,0),
+                    Visibility=Visibility.Collapsed,
+                    Child=new TextBlock {Text="今天",FontSize=10,FontWeight=FontWeights.SemiBold,Foreground=Brushes.White}
+                };
+                caption.Children.Add(badge);
+                todayBadges[day]=badge;
+                dayHeader.Children.Add(new Viewbox {
+                    StretchDirection=StretchDirection.DownOnly,Stretch=Stretch.Uniform,
+                    HorizontalAlignment=HorizontalAlignment.Center,Height=16,Child=caption
+                });
+                dayBorder.SizeChanged+=delegate{
+                    bool tiny=dayBorder.ActualWidth<84;
+                    date.FontSize=tiny?10.5:11.5;
+                    name.FontSize=tiny?14:16;
+                    badge.Padding=tiny?new Thickness(3,0,3,1):new Thickness(5,0,5,1);
+                    dayBorder.Padding=tiny?new Thickness(1,3,1,2):new Thickness(3,3,3,3);
+                };
                 dayBorder.Child = dayHeader;
                 dayBorders[day] = dayBorder;
                 dayNames[day] = name;
@@ -400,11 +433,11 @@ namespace ChineseWeeklyPlanner
                 {
                     int editDay = day;
                     int editPeriod = period;
-                    Border cell = new Border
+                    Border cell = new SmoothBorder
                     {
-                        CornerRadius = new CornerRadius(12),
+                        CornerRadius = new CornerRadius(20),
                         Margin = new Thickness(3),
-                        Padding = new Thickness(11, 9, 8, 8),
+                        Padding = new Thickness(6, 3, 4, 3),
                         BorderBrush = Brush(85, 255, 255, 255),
                         BorderThickness = new Thickness(1),
                         Background = CellBackground(false),
@@ -413,6 +446,7 @@ namespace ChineseWeeklyPlanner
                     TextBlock text = new TextBlock
                     {
                         Text = String.Empty,
+                        Visibility = Visibility.Collapsed,
                         FontSize = 14,
                         FontWeight = FontWeights.Normal,
                         Foreground = Brush(255, 48, 48, 48),
@@ -426,15 +460,37 @@ namespace ChineseWeeklyPlanner
                         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                         CanContentScroll = false,
                         Focusable = false,
-                        Content = text,
+                        Content = new StackPanel(),
                         Background = Brushes.Transparent
                     };
+                    var stack = (StackPanel)scroll.Content;
+                    var tasks = new StackPanel();
+                    taskCells[day,period] = tasks;
+                    stack.Children.Add(tasks);
+                    stack.Children.Add(text);
+                    DesktopStyle.Scroll(scroll);
                     cell.Child = scroll;
+                    cell.SizeChanged+=delegate{
+                        bool small=cell.ActualWidth<91;
+                        cell.Padding=small?new Thickness(3,2,1,2):new Thickness(6,3,4,3);
+                        cell.CornerRadius=new CornerRadius(small?12:20);
+                    };
+                    var options = new ContextMenu();
+                    var create = new MenuItem {Header="新建任务"};
+                    create.Click += delegate { NewAt(editDay,editPeriod); };
+                    options.Items.Add(create);
+                    var note = new MenuItem {Header="编辑格子原文"};
+                    note.Click += delegate { OpenSlot(editDay,editPeriod); };
+                    options.Items.Add(note);
+                    cell.ContextMenu = options;
+                    BindCell(cell,tasks,editDay,editPeriod,options);
                     cell.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
                     {
-                        if (e.ClickCount != 2) return;
+                        if (e.ClickCount != 2 || tasks.IsMouseOver || e.OriginalSource is Thumb) return;
                         e.Handled = true;
-                        OpenSlot(editDay, editPeriod);
+                        if (editPeriod==3 || text.IsMouseOver || Keyboard.Modifiers==ModifierKeys.Shift)
+                            OpenSlot(editDay, editPeriod);
+                        else NewAt(editDay, editPeriod);
                     };
                     cellBorders[day, period] = cell;
                     cellText[day, period] = text;
@@ -444,9 +500,14 @@ namespace ChineseWeeklyPlanner
                 }
             }
 
-            // Only the date needs a clock. Plan text is refreshed by file events.
+            // Wake at noon, 18:00 and midnight. Slot changes leave inline edits untouched.
             refreshTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
-            refreshTimer.Tick += delegate { refreshTimer.Stop(); RefreshPlans(false); };
+            refreshTimer.Tick += delegate {
+                refreshTimer.Stop();
+                if (!CanMonitorContent) return;
+                CheckToday();
+                ScheduleDateRefresh();
+            };
             contentChangeTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
                 { Interval = TimeSpan.FromMilliseconds(200) };
             contentChangeTimer.Tick += OnContentChangeTick;
@@ -481,6 +542,7 @@ namespace ChineseWeeklyPlanner
             };
             Closing += delegate(object sender, CancelEventArgs e)
             {
+                if (finishRename!=null)finishRename(true);
                 if (!quickNotes.TrySave(true)) { e.Cancel = true; return; }
                 closing = true;
                 StopContentMonitoring();
@@ -489,6 +551,7 @@ namespace ChineseWeeklyPlanner
             Closed += delegate { StopContentMonitoring(); settingsTimer.Stop(); quickNotes.Dispose(); };
             PreviewKeyDown += delegate(object sender, KeyEventArgs e)
             {
+                if (finishRename!=null && e.Key==Key.Escape) { e.Handled=true;finishRename(false);return; }
                 if (e.Key != Key.Escape || !quickNotes.IsKeyboardFocusWithin) return;
                 e.Handled = true;
                 desktopHost.HideToTray();
@@ -496,10 +559,12 @@ namespace ChineseWeeklyPlanner
             desktopHost = new DesktopGlassHost(this, title);
             desktopHost.BeforeHide = delegate
             {
+                if (finishRename!=null)finishRename(true);
                 if (!quickNotes.TrySave(true)) return false;
                 SaveSettings();
                 return true;
             };
+            InitContrast(calendar,buttonStyle);
             ApplyAppearance(AppearanceSettings.CreateDefault().Week);
         }
 
@@ -508,23 +573,24 @@ namespace ChineseWeeklyPlanner
             AppearanceProfile updated = profile == null ? AppearanceSettings.CreateDefault().Week : profile.Clone();
             updated.Normalize();
             appearance = updated;
+            if(finishRename!=null)finishRename(true);
             surface.Background = GlassGradient();
-            SolidColorBrush textBrush = new SolidColorBrush(AppearanceSettings.TextColor(appearance, false));
+            entryFrame.Background = CellBackground(false);
+            SolidColorBrush textBrush = new SolidColorBrush(lightText?Colors.White:AppearanceSettings.TextColor(appearance, false));
             textBrush.Freeze();
-            DateTime monday = displayedMonday == DateTime.MinValue ? GetMonday(DateTime.Today, weekOffset) : displayedMonday;
             for (int day = 0; day < 7; day++)
             {
-                bool today = monday.AddDays(day) == DateTime.Today;
-                dayBorders[day].Background = DayBackground(today);
                 for (int period = 0; period < periods.Length; period++)
                 {
-                    cellBorders[day, period].Background = CellBackground(today);
                     TextBlock text = cellText[day, period];
                     text.Foreground = textBrush;
                     text.FontSize = cellValues[day, period] == null && text.Text == "暂时无法读取" ? 13 : appearance.FontSize;
                     text.LineHeight = appearance.LineHeight;
                 }
             }
+            PaintContrast();
+            PaintToday(DateTime.Now);
+            DrawTasks();
         }
 
         private void Navigate(int delta)
@@ -552,9 +618,12 @@ namespace ChineseWeeklyPlanner
             if (!CanMonitorContent) return;
             DateTime today = DateTime.Today;
             DateTime monday = GetMonday(today, weekOffset);
+            bool forward=monday>displayedMonday;
             bool newWeek = displayedMonday != monday;
+            if ((newWeek || force) && finishRename!=null) finishRename(true);
             if (newWeek) Array.Clear(readRetryCounts, 0, readRetryCounts.Length);
-            if (force || newWeek || displayedToday != today)
+            bool dateChanged = displayedToday != today;
+            if (force || newWeek || dateChanged)
             {
                 displayedMonday = monday;
                 displayedToday = today;
@@ -564,17 +633,13 @@ namespace ChineseWeeklyPlanner
                 for (int day = 0; day < 7; day++)
                 {
                     DateTime date = monday.AddDays(day);
-                    bool isToday = date == today;
                     dayNames[day].Text = days[day];
-                    dayDates[day].Text = date.ToString("M/d", CultureInfo.InvariantCulture) + (isToday ? " · 今天" : String.Empty);
-                    dayBorders[day].Background = DayBackground(isToday);
-                    dayBorders[day].BorderBrush = isToday ? Brush(170, 170, 225, 255) : Brush(80, 255, 255, 255);
+                    dayDates[day].Text = date.ToString("M/d", CultureInfo.InvariantCulture);
                     for (int period = 0; period < periods.Length; period++)
                     {
-                        cellBorders[day, period].Background = CellBackground(isToday);
                         string name = date.ToString("yyyy年M月d日", CultureInfo.GetCultureInfo("zh-CN")) + " " + days[day] + " " + periods[period];
                         AutomationProperties.SetName(cellBorders[day, period], name + "，双击编辑");
-                        cellBorders[day, period].ToolTip = name + " · 双击编辑";
+                        cellBorders[day, period].ToolTip = name + (period==3 ? " · 双击编辑备注" : " · 双击空白新建任务，右键编辑原文");
                         if (newWeek)
                         {
                             cellValues[day, period] = null;
@@ -584,6 +649,8 @@ namespace ChineseWeeklyPlanner
                 }
             }
 
+            if (force || newWeek || dateChanged || activePeriod!=LocalRules.Period(DateTime.Now.Hour))
+                PaintToday(DateTime.Now);
             if (newWeek || !IsContentWatching) StartContentWatchers();
             Array.Clear(dirtyCells, 0, dirtyCells.Length);
             for (int day = 0; day < 7; day++)
@@ -591,6 +658,9 @@ namespace ChineseWeeklyPlanner
                 for (int period = 0; period < periods.Length; period++)
                     ReadCell(day, period);
             }
+            if (newWeek && ready) Slide((Grid)cellBorders[0,0].Parent,forward?13:-13);
+            if (force || newWeek || dateChanged) DrawTasks();
+            if (dateChanged) UpdatePreview();
             ScheduleDateRefresh();
         }
 
@@ -618,12 +688,59 @@ namespace ChineseWeeklyPlanner
             Array.Clear(readRetryCounts, 0, readRetryCounts.Length);
         }
 
+        internal static DateTime NextHighlightChange(DateTime now)
+        {
+            return now.Date.AddHours(now.Hour < 12 ? 12 : now.Hour < 18 ? 18 : 24);
+        }
+
+        private void CheckToday()
+        {
+            var now=DateTime.Now;
+            if(displayedToday!=now.Date) RefreshPlans(false);
+            else if(activePeriod!=LocalRules.Period(now.Hour)) PaintToday(now);
+        }
+
+        private void PaintToday(DateTime now)
+        {
+            var monday=displayedMonday==DateTime.MinValue ? GetMonday(now.Date,weekOffset) : displayedMonday;
+            int offset=(now.Date-monday).Days;
+            todayColumn=offset>=0 && offset<7 ? offset : -1;
+            activePeriod=LocalRules.Period(now.Hour);
+            for(int d=0;d<7;d++){
+                bool today=d==todayColumn;
+                var header=dayBorders[d];
+                header.Background=DayBackground(today);
+                header.BorderBrush=today?TodayEdge(false,false):Brush(40,255,255,255);
+                header.BorderThickness=new Thickness(today?1.5:1);
+                header.Opacity=monday.AddDays(d)<now.Date?.67:1;
+                dayNames[d].FontWeight=today?FontWeights.Bold:FontWeights.Normal;
+                dayDates[d].Opacity=today?1:.7;
+                todayBadges[d].Visibility=today?Visibility.Visible:Visibility.Collapsed;
+                todayBadges[d].Background=lightText?Brush(255,15,118,106):Brush(255,8,106,98);
+                for(int p=0;p<4;p++){
+                    var cell=cellBorders[d,p];
+                    bool active=today && p==activePeriod;
+                    cell.BorderThickness=new Thickness(active?2:today?1.5:1);
+                    cell.BorderBrush=cell==targetCell?AccentInk:CellEdge(cell,cell.IsMouseOver);
+                    cell.Background=active?ActiveBackground():CellBackground(today);
+                }
+            }
+        }
+
+        private LinearGradientBrush ActiveBackground()
+        {
+            byte top=(byte)Math.Min(255,AppearanceSettings.BackgroundAlpha(appearance,5)+17);
+            byte bottom=(byte)Math.Min(255,AppearanceSettings.BackgroundAlpha(appearance,3)+12);
+            return lightText ? Gradient(Color.FromArgb(top,118,255,215),Color.FromArgb(bottom,89,232,204))
+                : Gradient(Color.FromArgb(top,11,165,148),Color.FromArgb(bottom,25,171,150));
+        }
+
         private void ScheduleDateRefresh()
         {
             refreshTimer.Stop();
             if (!CanMonitorContent) return;
             DateTime now = DateTime.Now;
-            TimeSpan remaining = now.Date.AddDays(1).AddMilliseconds(250) - now;
+            TimeSpan remaining = NextHighlightChange(now).AddMilliseconds(250) - now;
             refreshTimer.Interval = remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(250);
             refreshTimer.Start();
         }
@@ -820,6 +937,7 @@ namespace ChineseWeeklyPlanner
         private void SetCellText(int day, int period, string value)
         {
             bool empty = String.IsNullOrWhiteSpace(value);
+            cellText[day, period].Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
             cellText[day, period].Text = empty ? String.Empty : value;
             cellText[day, period].FontSize = appearance.FontSize;
             cellText[day, period].Opacity = empty ? 0.4 : 1;
@@ -830,6 +948,7 @@ namespace ChineseWeeklyPlanner
             // Preserve the last successful rendering during a transient read failure.
             if (cellValues[day, period] != null) return;
             cellText[day, period].Text = "暂时无法读取";
+            cellText[day, period].Visibility = Visibility.Visible;
             cellText[day, period].FontSize = 13;
             cellText[day, period].Opacity = 0.55;
         }
@@ -894,8 +1013,8 @@ namespace ChineseWeeklyPlanner
         private LinearGradientBrush CellBackground(bool today)
         {
             return today ? Gradient(
-                Color.FromArgb(AppearanceSettings.BackgroundAlpha(appearance, 3.0), 220, 241, 255),
-                Color.FromArgb(AppearanceSettings.BackgroundAlpha(appearance, 4.0 / 3.0), 218, 237, 255)) :
+                Color.FromArgb(AppearanceSettings.BackgroundAlpha(appearance, 5.0), 110, 226, 213),
+                Color.FromArgb(AppearanceSettings.BackgroundAlpha(appearance, 3.0), 158, 231, 224)) :
                 Gradient(Color.FromArgb(AppearanceSettings.BackgroundAlpha(appearance, 2.0 / 3.0), 255, 255, 255),
                     Color.FromArgb(AppearanceSettings.BackgroundAlpha(appearance, 1.0 / 3.0), 255, 255, 255));
         }
@@ -904,7 +1023,7 @@ namespace ChineseWeeklyPlanner
         {
             return (Style)XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>
               <Setter Property='Background' Value='#10FFFFFF'/>
-              <Setter Property='BorderBrush' Value='#70FFFFFF'/>
+              <Setter Property='BorderBrush' Value='#40FFFFFF'/>
               <Setter Property='BorderThickness' Value='1'/>
               <Setter Property='Foreground' Value='Black'/>
               <Setter Property='Cursor' Value='Hand'/>
@@ -912,12 +1031,28 @@ namespace ChineseWeeklyPlanner
               <Setter Property='FontWeight' Value='Normal'/>
               <Setter Property='FocusVisualStyle' Value='{x:Null}'/>
               <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
-                <Border x:Name='Pill' CornerRadius='15' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}'>
-                  <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='True'/>
+                <Border x:Name='Pill' RenderTransformOrigin='0.5,0.5' CornerRadius='15' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}'>
+                  <Border.RenderTransform><ScaleTransform/></Border.RenderTransform>
+                  <Grid>
+                    <Border x:Name='Light' CornerRadius='14' Background='#55FFFFFF' Opacity='0'/>
+                    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' RecognizesAccessKey='True'/>
+                  </Grid>
                 </Border>
                 <ControlTemplate.Triggers>
-                  <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Pill' Property='Background' Value='#25FFFFFF'/></Trigger>
-                  <Trigger Property='IsPressed' Value='True'><Setter TargetName='Pill' Property='Background' Value='#354A99C8'/></Trigger>
+                  <Trigger Property='IsMouseOver' Value='True'>
+                    <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='Light' Storyboard.TargetProperty='Opacity' To='0.85' Duration='0:0:0.13'/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                    <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='Light' Storyboard.TargetProperty='Opacity' To='0' Duration='0:0:0.16'/></Storyboard></BeginStoryboard></Trigger.ExitActions>
+                  </Trigger>
+                  <Trigger Property='IsPressed' Value='True'>
+                    <Trigger.EnterActions><BeginStoryboard><Storyboard>
+                      <DoubleAnimation Storyboard.TargetName='Pill' Storyboard.TargetProperty='(UIElement.RenderTransform).(ScaleTransform.ScaleX)' To='0.94' Duration='0:0:0.07'/>
+                      <DoubleAnimation Storyboard.TargetName='Pill' Storyboard.TargetProperty='(UIElement.RenderTransform).(ScaleTransform.ScaleY)' To='0.94' Duration='0:0:0.07'/>
+                    </Storyboard></BeginStoryboard></Trigger.EnterActions>
+                    <Trigger.ExitActions><BeginStoryboard><Storyboard>
+                      <DoubleAnimation Storyboard.TargetName='Pill' Storyboard.TargetProperty='(UIElement.RenderTransform).(ScaleTransform.ScaleX)' To='1' Duration='0:0:0.14'/>
+                      <DoubleAnimation Storyboard.TargetName='Pill' Storyboard.TargetProperty='(UIElement.RenderTransform).(ScaleTransform.ScaleY)' To='1' Duration='0:0:0.14'/>
+                    </Storyboard></BeginStoryboard></Trigger.ExitActions>
+                  </Trigger>
                   <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='Pill' Property='BorderBrush' Value='#A5479ED9'/></Trigger>
                 </ControlTemplate.Triggers>
               </ControlTemplate></Setter.Value></Setter>
@@ -976,7 +1111,7 @@ namespace ChineseWeeklyPlanner
             try
             {
                 bool hasLeft = false, hasTop = false;
-                bool hasNotesVisibility = false;
+
                 double savedWidth = Width;
                 string[] lines = File.ReadAllLines(settingsFile);
                 lastSavedSettings = String.Join("\n", lines) + "\n";
@@ -988,7 +1123,7 @@ namespace ChineseWeeklyPlanner
                     if (pair[0] == "NotesVisible" && Boolean.TryParse(pair[1], out visible))
                     {
                         quickNotesVisible = visible;
-                        hasNotesVisibility = true;
+
                         continue;
                     }
                     double value;
@@ -997,12 +1132,9 @@ namespace ChineseWeeklyPlanner
                     else if (pair[0] == "Height" && value >= MinHeight && value <= 4000) Height = value;
                     else if (pair[0] == "Left" && Math.Abs(value) < 100000) { Left = value; hasLeft = true; }
                     else if (pair[0] == "Top" && Math.Abs(value) < 100000) { Top = value; hasTop = true; }
-                    else if (pair[0] == "NotesWidth" && value >= 240 && value <= 4500)
+                    else if (pair[0] == "NotesWidth" && value >= 168 && value <= 4500)
                         rememberedNotesWidth = value;
                 }
-                // Parse visibility before clamping dimensions so a collapsed
-                // layout can retain its smaller saved width, in any INI order.
-                MinWidth = quickNotesVisible ? (hasNotesVisibility ? Math.Min(1120, Math.Max(802, savedWidth)) : 1120) : 802;
                 Width = Math.Max(MinWidth, savedWidth);
                 positionRestored = hasLeft && hasTop;
             }

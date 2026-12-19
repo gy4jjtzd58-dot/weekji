@@ -10,7 +10,7 @@ $outputRoot = Join-Path $projectRoot 'dist\WeekJi'
 $applicationFolder = Join-Path $outputRoot 'App'
 New-Item -ItemType Directory -Path $applicationFolder -Force | Out-Null
 $references = @(
-    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Xaml.dll',
+    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Xaml.dll', '/r:System.Xml.Linq.dll',
     ('/r:' + (Join-Path $wpf 'WindowsBase.dll')),
     ('/r:' + (Join-Path $wpf 'WindowsFormsIntegration.dll')),
     ('/r:' + (Join-Path $wpf 'PresentationCore.dll')),
@@ -18,7 +18,7 @@ $references = @(
 )
 $iconPath = Join-Path $projectRoot 'assets\weekji.ico'
 $branding = @(('/win32icon:' + $iconPath), ('/resource:' + $iconPath + ',ChineseWeeklyPlanner.weekji.ico'))
-$source = @('WeekEditor.cs', 'GlassWeekWindow.cs', 'QuickNotesPanel.cs', 'DesktopGlassHost.cs', 'PlannerApplication.cs', 'AppearanceSettings.cs', 'AppearanceSettingsWindow.cs', 'DesktopEnvironmentMonitor.cs', 'AppBrand.cs', 'AssemblyInfoWeekJi.cs') | ForEach-Object { Join-Path (Join-Path $projectRoot 'src') $_ }
+$source = @('WeekEditor.cs', 'LocalTasks.cs', 'TaskView.cs', 'TaskSheet.cs', 'Schedule.cs', 'Board.cs', 'Contrast.cs', 'DesktopStyle.cs', 'SmoothBorder.cs', 'TaskTests.cs', 'GlassWeekWindow.cs', 'QuickNotesPanel.cs', 'DesktopGlassHost.cs', 'PlannerApplication.cs', 'AppearanceSettings.cs', 'AppearanceSettingsWindow.cs', 'DesktopEnvironmentMonitor.cs', 'AppBrand.cs', 'AssemblyInfoWeekJi.cs') | ForEach-Object { Join-Path (Join-Path $projectRoot 'src') $_ }
 $output = Join-Path $applicationFolder 'WeekJi.exe'
 & $compiler /nologo /target:winexe /optimize+ /codepage:65001 $references $branding ('/out:' + $output) $source
 if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed.' }
@@ -33,4 +33,7 @@ try {
 }
 Copy-Item -LiteralPath (Join-Path $projectRoot 'scripts\InstallShortcuts.ps1') -Destination (Join-Path $outputRoot 'InstallShortcuts.ps1') -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $outputRoot 'README.md') -Force
+$images = Join-Path $outputRoot 'assets'
+New-Item -ItemType Directory -Path $images -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\WeekJi-1.8.png') -Destination $images -Force
 Write-Output ('Built: ' + $output)

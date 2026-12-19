@@ -1,5 +1,8 @@
-using System;
+﻿using System;
 using System.Globalization;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -36,7 +39,12 @@ namespace ChineseWeeklyPlanner
         internal QuickNotesPanel(string notesFile, Style buttonStyle)
         {
             file = notesFile;
-            MinWidth = 240;
+            MinWidth = 168;
+            SizeChanged+=delegate{
+                bool compact=ActualWidth<218;
+                writingSurface.Padding=compact?new Thickness(7,9,6,9):new Thickness(14,12,12,12);
+                status.FontSize=compact?10:10.5;
+            };
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(58) });
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
@@ -52,9 +60,9 @@ namespace ChineseWeeklyPlanner
             };
             Children.Add(heading);
 
-            writingSurface = new Border
+            writingSurface = new SmoothBorder
             {
-                CornerRadius = new CornerRadius(14),
+                CornerRadius = new CornerRadius(25),
                 BorderBrush = Brush(80, 255, 255, 255),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(14, 12, 12, 12)
@@ -80,10 +88,15 @@ namespace ChineseWeeklyPlanner
                 FocusVisualStyle = null
             };
             AutomationProperties.SetName(body, "随心记内容");
+            DesktopStyle.Scroll(body);
             writingLayout.Children.Add(body);
+            writingLayout.Children.Add(decorations);
+            body.SizeChanged += delegate { QueueDecorations(); };
+            body.IsVisibleChanged += delegate { QueueDecorations(); };
+            body.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(delegate { QueueDecorations(); }));
             placeholder = new TextBlock
             {
-                Text = "写下此刻想到的事…",
+                Text = "写下此刻想到的事…\n行首输入 12.2 可创建待办",
                 Foreground = Brush(255, 115, 130, 146),
                 FontSize = 14,
                 Margin = new Thickness(1, 3, 0, 0),
@@ -139,14 +152,12 @@ namespace ChineseWeeklyPlanner
                 saveTimer.Stop();
                 if (CanAutosave) TrySave(false);
             };
-            body.TextChanged += delegate
+            body.TextChanged += delegate(object sender, TextChangedEventArgs e)
             {
                 UpdatePlaceholder();
                 if (loading) return;
-                dirty = true;
-                SetStatus("正在输入…", 139, 162, 184, null);
-                saveTimer.Stop();
-                if (CanAutosave) saveTimer.Start();
+                TrackChanges(e);
+                MarkDirty();
             };
             PreviewKeyDown += delegate(object sender, KeyEventArgs e)
             {
@@ -156,6 +167,187 @@ namespace ChineseWeeklyPlanner
             };
             ApplyAppearance(AppearanceSettings.CreateDefault().Notes);
         }
+
+        // Keep a plain editor for IME, undo and paste. The date gutter follows
+        // logical lines, while a long completed item can span several visual rows.
+        private readonly Canvas decorations = new Canvas { ClipToBounds = true };
+        private readonly HashSet<int> completed = new HashSet<int>();
+        private readonly List<int> dated = new List<int>();
+        private bool redrawPending;
+        private int toggled=-1;
+        private const string CheckedPrefix = "☑ ";
+        private static readonly Regex DateAtStart = new Regex(@"^[ \t]*(?<date>" + LocalRules.CalendarDate + ")");
+        internal static bool IsDatedNote(string line)
+        {
+            Match match = DateAtStart.Match(line);
+            if (!match.Success) return false;
+            var parts = Regex.Matches(match.Groups["date"].Value, "[0-9]+");
+            int year = parts.Count == 3 ? Int32.Parse(parts[0].Value) : 2000;
+            int month = Int32.Parse(parts[parts.Count-2].Value);
+            int day = Int32.Parse(parts[parts.Count-1].Value);
+            return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= DateTime.DaysInMonth(year, month);
+        }
+
+        private static readonly Regex NoteLines = new Regex(@"[^\r\n]+");
+        private void ReadChecklist(string stored)
+        {
+            completed.Clear();
+            int removed = 0;
+            string plain = NoteLines.Replace(stored, delegate(Match m) {
+                if (!m.Value.StartsWith(CheckedPrefix, StringComparison.Ordinal) ||
+                    !IsDatedNote(m.Value.Substring(CheckedPrefix.Length))) return m.Value;
+                completed.Add(m.Index - removed);
+                removed += CheckedPrefix.Length;
+                return m.Value.Substring(CheckedPrefix.Length);
+            });
+            body.Text = plain;
+            IndexLines();
+        }
+
+        private string ChecklistText()
+        {
+            return NoteLines.Replace(body.Text, m => completed.Contains(m.Index) ? CheckedPrefix + m.Value : m.Value);
+        }
+
+        private void IndexLines()
+        {
+            dated.Clear();
+            foreach (Match line in NoteLines.Matches(body.Text))
+                if (IsDatedNote(line.Value)) dated.Add(line.Index);
+            completed.IntersectWith(dated);
+            double gutter = dated.Count == 0 ? 0 : 20;
+            body.Margin = new Thickness(gutter,0,0,0);
+            QueueDecorations();
+        }
+
+        private void TrackChanges(TextChangedEventArgs e)
+        {
+            // Follow the original date when text or a new row is inserted above it.
+            var ordered = e.Changes.OrderBy(c => c.Offset).ToArray();
+            var updated = new HashSet<int>();
+            foreach (int start in completed)
+            {
+                int pos = start;
+                bool keep = true;
+                int delta = 0;
+                foreach (var change in ordered)
+                {
+                    int oldOffset = change.Offset - delta;
+                    if (oldOffset > start) break;
+                    if (oldOffset + change.RemovedLength > start) { keep = false; break; }
+                    delta += change.AddedLength - change.RemovedLength;
+                    pos = start + delta;
+                }
+                if (keep) updated.Add(pos);
+            }
+            completed.Clear();
+            completed.UnionWith(updated);
+            IndexLines();
+        }
+
+        private void MarkDirty()
+        {
+            dirty = true;
+            SetStatus("正在保存…", 110, 130, 148, null);
+            saveTimer.Stop();
+            if (CanAutosave) saveTimer.Start();
+        }
+
+        private void QueueDecorations()
+        {
+            if (disposed || redrawPending) return;
+            redrawPending = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate {
+                try { if (!disposed) RenderChecklist(); }
+                finally { redrawPending = false; }
+            }));
+        }
+
+        private void RenderChecklist()
+        {
+            int animate=toggled;
+            toggled=-1;
+            decorations.Children.Clear();
+            body.OpacityMask = null;
+            if (dated.Count == 0 || body.ActualHeight <= 0 || body.ActualWidth <= 0) return;
+            string text = body.Text;
+            var fade = new LinearGradientBrush { StartPoint=new Point(0,0), EndPoint=new Point(0,1) };
+            var dim = Color.FromArgb(110,0,0,0);
+            double h = body.ActualHeight;
+            // Use text positions rather than line indices: WPF can round line
+            // indices differently at non-integer display scaling.
+            int low=0, high=dated.Count;
+            while (low < high)
+            {
+                int mid=(low+high)/2;
+                Rect a=body.GetRectFromCharacterIndex(dated[mid],false);
+                if (!a.IsEmpty && a.Bottom<0) low=mid+1;
+                else high=mid;
+            }
+            for (int index=Math.Max(0,low-1); index<dated.Count; index++)
+            {
+                int key=dated[index];
+                Rect left=body.GetRectFromCharacterIndex(key,false);
+                if (left.IsEmpty) continue;
+                if (left.Top>=h) break;
+                bool done=completed.Contains(key);
+                double middle=left.Top+left.Height/2;
+                int end=text.IndexOfAny(new[]{'\r','\n'},key);
+                if (end<0) end=text.Length;
+                if (left.Bottom>0)
+                {
+                    var check = new CheckBox { IsChecked=done, Width=16, Height=16, Cursor=Cursors.Hand,
+                        VerticalContentAlignment=VerticalAlignment.Center, ToolTip=done?"恢复待办":"标记完成" };
+                    DesktopStyle.Box(check,key==animate);if(lightText)check.BorderBrush=Brushes.White;
+                    AutomationProperties.SetName(check, (done?"恢复待办 ":"标记完成 ")+text.Substring(key,end-key).Trim());
+                    Canvas.SetLeft(check,1);
+                    Canvas.SetTop(check,Math.Round(middle-8));
+                    check.Click += delegate {
+                        if (readFailed || !dated.Contains(key)) return;
+                        if (!completed.Remove(key)) completed.Add(key);
+                        toggled=key;
+                        MarkDirty();
+                        TrySave(false);
+                        QueueDecorations();
+                    };
+                    decorations.Children.Add(check);
+                }
+                if (!done) continue;
+                int start=key;
+                while (start<end && !left.IsEmpty && left.Top<h)
+                {
+                    // Find the first character of the next wrapped row.
+                    int next=start+1, limit=end;
+                    while (next<limit)
+                    {
+                        int mid=(next+limit)/2;
+                        Rect pos=body.GetRectFromCharacterIndex(mid,false);
+                        if (!pos.IsEmpty && pos.Top<left.Top+left.Height/2) next=mid+1;
+                        else limit=mid;
+                    }
+                    Rect right=body.GetRectFromCharacterIndex(next-1,true);
+                    if (left.Bottom>0 && !right.IsEmpty)
+                    {
+                        middle=left.Top+left.Height/2;
+                        var strike=new Line {
+                            X1=body.Margin.Left+left.Left, X2=body.Margin.Left+right.Right,
+                            Y1=middle, Y2=middle, IsHitTestVisible=false,
+                            Stroke=body.Foreground, StrokeThickness=1.1, Opacity=0.52 };
+                        decorations.Children.Add(strike);
+                        if(key==animate)strike.BeginAnimation(Line.X2Property,DesktopStyle.Tween(strike.X1,strike.X2,220));
+                        double top=Math.Max(0,left.Top/h), bottom=Math.Min(1,left.Bottom/h);
+                        fade.GradientStops.Add(new GradientStop(Colors.Black,top));
+                        fade.GradientStops.Add(new GradientStop(dim,top));
+                        fade.GradientStops.Add(new GradientStop(dim,bottom));
+                        fade.GradientStops.Add(new GradientStop(Colors.Black,bottom));
+                    }
+                    start=next;
+                    if (start<end) left=body.GetRectFromCharacterIndex(start,false);
+                }
+            }
+            if (fade.GradientStops.Count != 0) { fade.Freeze(); body.OpacityMask = fade; }
+        }
+
 
         private bool CanAutosave { get { return !disposed && !suspended && ownerVisible; } }
 
@@ -182,12 +374,22 @@ namespace ChineseWeeklyPlanner
             if (dirty && CanAutosave) saveTimer.Start();
         }
 
+        private bool lightText;
+        private AppearanceProfile currentStyle;
+        internal void Contrast(bool white){
+            lightText=white;
+            ((TextBlock)Children[0]).Foreground=white?Brushes.White:Brush(255,25,34,47);
+            status.Foreground=white?Brushes.White:Brush(255,86,101,119);
+            placeholder.Foreground=white?Brush(190,255,255,255):Brush(255,94,111,127);
+            ((Button)((Grid)Children[2]).Children[2]).Foreground=white?Brushes.White:Brushes.Black;
+            ApplyAppearance(currentStyle);
+        }
         internal void ApplyAppearance(AppearanceProfile profile)
         {
             AppearanceProfile appearance = profile == null ? AppearanceSettings.CreateDefault().Notes : profile.Clone();
-            appearance.Normalize();
+            appearance.Normalize();currentStyle=appearance;
             body.FontSize = appearance.FontSize;
-            SolidColorBrush textBrush = new SolidColorBrush(AppearanceSettings.TextColor(appearance, true));
+            SolidColorBrush textBrush = new SolidColorBrush(lightText?Colors.White:AppearanceSettings.TextColor(appearance, true));
             textBrush.Freeze();
             body.Foreground = textBrush;
             body.SetValue(Block.LineHeightProperty, appearance.LineHeight);
@@ -198,6 +400,7 @@ namespace ChineseWeeklyPlanner
                 new Point(0, 0), new Point(0.8, 1));
             background.Freeze();
             writingSurface.Background = background;
+            QueueDecorations();
         }
 
         internal bool TrySave(bool showError)
@@ -221,7 +424,7 @@ namespace ChineseWeeklyPlanner
             if (!dirty) return true;
             try
             {
-                Program.WriteAtomic(file, body.Text);
+                Program.WriteAtomic(file, ChecklistText());
                 dirty = false;
                 SetStatus("已保存 · " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
                     55, 145, 120, null);
@@ -241,7 +444,7 @@ namespace ChineseWeeklyPlanner
             try
             {
                 // ReadText treats an absent file as empty and creates no files.
-                body.Text = Program.ReadText(file);
+                ReadChecklist(Program.ReadText(file));
                 readFailed = false;
                 body.IsReadOnly = false;
                 UpdatePlaceholder();
