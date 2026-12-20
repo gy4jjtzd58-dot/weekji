@@ -6,7 +6,7 @@ Week记 是一款常驻 Windows 桌面的透明周计划。左边安排一周的
 >
 > **隐藏或恢复**　按 **`Ctrl + D`** 隐藏 Week记，再按一次 **`Ctrl + D`** 恢复。
 
-**[下载 Windows 便携版 · V1.8](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-1.8-Windows.zip)**　·　**[产品功能介绍视频](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d)**　·　[快速上手](#快速上手)
+**[下载 Windows 便携版 · V1.8](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-1.8-Windows.zip)**　·　**[AIGC宣传片](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d)**　·　[快速上手](#快速上手)
 
 无需注册，离线可用，数据保存在本机
 
