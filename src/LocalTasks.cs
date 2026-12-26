@@ -136,6 +136,14 @@ namespace ChineseWeeklyPlanner
             int b=ten==s.Length-1 ? 0 : digits.IndexOf(s[ten+1]);
             return a<1 || b<0 ? -1 : a*10+b;
         }
+        internal static int YearForMonth(int month, DateTime today, bool includeRecent)
+        {
+            // Near New Year, plan ahead into Q1. Notes can also contain last December's history.
+            if (today.Month >= 10 && month <= 3) return today.Year + 1;
+            if (includeRecent && today.Month <= 3 && month >= 10) return today.Year - 1;
+            return today.Year;
+        }
+
         static DateTime Resolve(string s,DateTime today)
         {
             var md=Regex.Match(s,"^(?<month>"+RelativeMonth+@")?[ \t]*(?<day>"+DayNumber+@"|底|末)[日号]?$");
@@ -163,7 +171,8 @@ namespace ChineseWeeklyPlanner
                 return GlassWeekWindow.GetMonday(today,s.StartsWith("下下") ? 2 : s.StartsWith("下") ? 1 : 0).AddDays(day);
             }
             var d=Regex.Matches(s,@"\d+").Cast<Match>().Select(m=>Int32.Parse(m.Value)).ToArray();
-            return new DateTime(d.Length==3?d[0]:today.Year,d[d.Length-2],d[d.Length-1]);
+            int calendarMonth=d[d.Length-2];
+            return new DateTime(d.Length==3?d[0]:YearForMonth(calendarMonth,today,false),calendarMonth,d[d.Length-1]);
         }
         internal static List<PlanItem> Parse(string input,DateTime today)
         {

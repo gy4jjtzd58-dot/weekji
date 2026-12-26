@@ -18,7 +18,7 @@ $references = @(
 )
 $iconPath = Join-Path $projectRoot 'assets\weekji.ico'
 $branding = @(('/win32icon:' + $iconPath), ('/resource:' + $iconPath + ',ChineseWeeklyPlanner.weekji.ico'))
-$source = @('WeekEditor.cs', 'LocalTasks.cs', 'TaskView.cs', 'TaskSheet.cs', 'Schedule.cs', 'Board.cs', 'Contrast.cs', 'DesktopStyle.cs', 'SmoothBorder.cs', 'TaskTests.cs', 'GlassWeekWindow.cs', 'QuickNotesPanel.cs', 'DesktopGlassHost.cs', 'PlannerApplication.cs', 'AppearanceSettings.cs', 'AppearanceSettingsWindow.cs', 'DesktopEnvironmentMonitor.cs', 'AppBrand.cs', 'AssemblyInfoWeekJi.cs') | ForEach-Object { Join-Path (Join-Path $projectRoot 'src') $_ }
+$source = @('WeekEditor.cs', 'LocalTasks.cs', 'TaskView.cs', 'TaskSheet.cs', 'Schedule.cs', 'Board.cs', 'Contrast.cs', 'DesktopStyle.cs', 'SmoothBorder.cs', 'TaskTests.cs', 'GlassWeekWindow.cs', 'QuickNotesPanel.cs', 'NoteDocument.cs', 'DesktopGlassHost.cs', 'PlannerApplication.cs', 'AppearanceSettings.cs', 'AppearanceSettingsWindow.cs', 'DesktopEnvironmentMonitor.cs', 'AppBrand.cs', 'AssemblyInfoWeekJi.cs') | ForEach-Object { Join-Path (Join-Path $projectRoot 'src') $_ }
 $output = Join-Path $applicationFolder 'WeekJi.exe'
 & $compiler /nologo /target:winexe /optimize+ /codepage:65001 $references $branding ('/out:' + $output) $source
 if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed.' }
@@ -35,5 +35,7 @@ Copy-Item -LiteralPath (Join-Path $projectRoot 'scripts\InstallShortcuts.ps1') -
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $outputRoot 'README.md') -Force
 $images = Join-Path $outputRoot 'assets'
 New-Item -ItemType Directory -Path $images -Force | Out-Null
-Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\WeekJi-1.8.png') -Destination $images -Force
+foreach ($image in @('desktop.png', 'new-task.png')) {
+    Copy-Item -LiteralPath (Join-Path $projectRoot "assets\$image") -Destination $images -Force
+}
 Write-Output ('Built: ' + $output)

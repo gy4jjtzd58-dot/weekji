@@ -554,6 +554,7 @@ namespace ChineseWeeklyPlanner
                 if (finishRename!=null && e.Key==Key.Escape) { e.Handled=true;finishRename(false);return; }
                 if (e.Key != Key.Escape || !quickNotes.IsKeyboardFocusWithin) return;
                 e.Handled = true;
+                if (quickNotes.CancelDraft()) return;
                 desktopHost.HideToTray();
             };
             desktopHost = new DesktopGlassHost(this, title);

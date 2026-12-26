@@ -58,7 +58,7 @@ namespace ChineseWeeklyPlanner
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(3, 0, 0, 5)
             };
-            Children.Add(heading);
+            BuildHeader(heading,buttonStyle);
 
             writingSurface = new SmoothBorder
             {
@@ -96,7 +96,7 @@ namespace ChineseWeeklyPlanner
             body.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(delegate { QueueDecorations(); }));
             placeholder = new TextBlock
             {
-                Text = "写下此刻想到的事…\n行首输入 12.2 可创建待办",
+                Text = "写下此刻想到的事…\n点 + 加待办，或以日期开头",
                 Foreground = Brush(255, 115, 130, 146),
                 FontSize = 14,
                 Margin = new Thickness(1, 3, 0, 0),
@@ -150,7 +150,22 @@ namespace ChineseWeeklyPlanner
             saveTimer.Tick += delegate
             {
                 saveTimer.Stop();
-                if (CanAutosave) TrySave(false);
+                if (CanAutosave && !composing) SaveBody(false);
+            };
+            TextCompositionManager.AddPreviewTextInputStartHandler(body,delegate { composing=true; });
+            TextCompositionManager.AddPreviewTextInputHandler(body,delegate {
+                composing=false;
+                if (dirty && CanAutosave) saveTimer.Start();
+            });
+            body.LostKeyboardFocus += delegate {
+                composing=false;
+                enteringLine=false;
+                if (notes.EmptyTask >= 0) pendingSort = true;
+                if ((pendingSort || dirty) && CanAutosave) saveTimer.Start();
+            };
+            body.SelectionChanged += delegate {
+                if (notes.EmptyTask >= 0 && body.CaretIndex != notes.EmptyTask) pendingSort = true;
+                if (pendingSort && body.SelectionLength==0 && CanAutosave && !saveTimer.IsEnabled) saveTimer.Start();
             };
             body.TextChanged += delegate(object sender, TextChangedEventArgs e)
             {
@@ -171,78 +186,147 @@ namespace ChineseWeeklyPlanner
         // Keep a plain editor for IME, undo and paste. The date gutter follows
         // logical lines, while a long completed item can span several visual rows.
         private readonly Canvas decorations = new Canvas { ClipToBounds = true };
-        private readonly HashSet<int> completed = new HashSet<int>();
-        private readonly List<int> dated = new List<int>();
         private bool redrawPending;
         private int toggled=-1;
-        private const string CheckedPrefix = "☑ ";
-        private static readonly Regex DateAtStart = new Regex(@"^[ \t]*(?<date>" + LocalRules.CalendarDate + ")");
-        internal static bool IsDatedNote(string line)
+        private NoteDocument notes = NoteDocument.Read(String.Empty);
+        private readonly List<Dictionary<int, bool>> undo = new List<Dictionary<int, bool>>();
+        private readonly List<Dictionary<int, bool>> redo = new List<Dictionary<int, bool>>();
+        private NoteDocument replacing;
+        private bool composing;
+        private bool pendingSort;
+        private readonly StackPanel title = new StackPanel { Orientation = Orientation.Horizontal };
+        private bool enteringLine;
+        private int clearedRow = -1;
+        private readonly Button add = new Button { Width=27, Height=27, Content="+", FontSize=18, FontFamily=new FontFamily("Segoe UI"),
+            FontWeight=FontWeights.SemiBold, Margin=new Thickness(9,0,0,5), ToolTip="新建待办，不用填日期" };
+
+        private void BuildHeader(TextBlock heading, Style style)
         {
-            Match match = DateAtStart.Match(line);
-            if (!match.Success) return false;
-            var parts = Regex.Matches(match.Groups["date"].Value, "[0-9]+");
-            int year = parts.Count == 3 ? Int32.Parse(parts[0].Value) : 2000;
-            int month = Int32.Parse(parts[parts.Count-2].Value);
-            int day = Int32.Parse(parts[parts.Count-1].Value);
-            return year > 0 && month >= 1 && month <= 12 && day >= 1 && day <= DateTime.DaysInMonth(year, month);
+            var header = new Grid();
+            Children.Add(header);
+            header.Children.Add(title);
+            title.Children.Add(heading);
+            add.Style = style;
+            add.Foreground = Brush(255,14,100,94);
+            add.Background = Brush(42,128,230,209);
+            AutomationProperties.SetName(add,"新建随心记待办");
+            title.Children.Add(add);
+            add.Focusable = false;
+            add.Click += delegate {
+                if (readFailed || disposed) return;
+                int caret;
+                var next = notes.BeginTask(out caret);
+                if (next != notes) ReplaceDocument(next,caret);
+                body.Focus();
+                Keyboard.Focus(body);
+                body.Select(caret,0);
+                body.UpdateLayout();
+                int line = body.GetLineIndexFromCharacterIndex(caret);
+                if (line >= 0) body.ScrollToLine(line);
+                QueueDecorations();
+            };
+            PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
+                if ((e.Key == Key.Back || e.Key == Key.Delete || e.Key == Key.Enter) &&
+                    body.IsKeyboardFocused && body.SelectionLength == 0 && body.CaretIndex == notes.EmptyTask && !composing)
+                    e.Handled = CancelDraft();
+            };
         }
 
-        private static readonly Regex NoteLines = new Regex(@"[^\r\n]+");
+        internal bool CancelDraft()
+        {
+            if (notes.EmptyTask < 0) return false;
+            int caret = body.CaretIndex;
+            ReplaceDocument(notes.Sorted(ref caret),caret);
+            return true;
+        }
+
+        internal static bool IsDatedNote(string line) { return NoteDocument.DateKey(line)>0; }
+
         private void ReadChecklist(string stored)
         {
-            completed.Clear();
-            int removed = 0;
-            string plain = NoteLines.Replace(stored, delegate(Match m) {
-                if (!m.Value.StartsWith(CheckedPrefix, StringComparison.Ordinal) ||
-                    !IsDatedNote(m.Value.Substring(CheckedPrefix.Length))) return m.Value;
-                completed.Add(m.Index - removed);
-                removed += CheckedPrefix.Length;
-                return m.Value.Substring(CheckedPrefix.Length);
-            });
-            body.Text = plain;
+            int caret = 0;
+            notes = NoteDocument.Read(stored).Sorted(ref caret);
+            body.Text = notes.Text;
+            undo.Clear();
+            redo.Clear();
             IndexLines();
-        }
-
-        private string ChecklistText()
-        {
-            return NoteLines.Replace(body.Text, m => completed.Contains(m.Index) ? CheckedPrefix + m.Value : m.Value);
         }
 
         private void IndexLines()
         {
-            dated.Clear();
-            foreach (Match line in NoteLines.Matches(body.Text))
-                if (IsDatedNote(line.Value)) dated.Add(line.Index);
-            completed.IntersectWith(dated);
-            double gutter = dated.Count == 0 ? 0 : 20;
-            body.Margin = new Thickness(gutter,0,0,0);
+            UpdatePlaceholder();
+            body.Margin = new Thickness(notes.Boxes.Count==0?0:20,0,0,0);
             QueueDecorations();
         }
 
+        // WPF tracks text only. Mirror its undo boundaries for boxes, including reordered duplicate titles.
         private void TrackChanges(TextChangedEventArgs e)
         {
-            // Follow the original date when text or a new row is inserted above it.
-            var ordered = e.Changes.OrderBy(c => c.Offset).ToArray();
-            var updated = new HashSet<int>();
-            foreach (int start in completed)
+            var action = e.UndoAction;
+            bool reversing = action == UndoAction.Undo || action == UndoAction.Redo;
+            var from = action == UndoAction.Undo ? undo : redo;
+            var to = action == UndoAction.Undo ? redo : undo;
+            if (reversing && from.Count > 0)
             {
-                int pos = start;
-                bool keep = true;
-                int delta = 0;
-                foreach (var change in ordered)
-                {
-                    int oldOffset = change.Offset - delta;
-                    if (oldOffset > start) break;
-                    if (oldOffset + change.RemovedLength > start) { keep = false; break; }
-                    delta += change.AddedLength - change.RemovedLength;
-                    pos = start + delta;
-                }
-                if (keep) updated.Add(pos);
+                to.Add(notes.Marks);
+                notes = new NoteDocument(body.Text,from[from.Count-1]);
+                from.RemoveAt(from.Count-1);
             }
-            completed.Clear();
-            completed.UnionWith(updated);
+            else
+            {
+                if (action == UndoAction.Clear) undo.Clear();
+                if (action == UndoAction.Create && body.UndoLimit != 0)
+                {
+                    undo.Add(notes.Marks);
+                    if (body.UndoLimit > 0 && undo.Count > body.UndoLimit) undo.RemoveAt(0);
+                }
+                redo.Clear();
+                notes = replacing ?? notes.Edited(body.Text,e.Changes);
+            }
+            pendingSort = !reversing && replacing == null;
+            clearedRow = -1;
+            if (pendingSort)
+                foreach (var change in e.Changes)
+                    if (change.RemovedLength > 0 && change.AddedLength == 0 && change.Offset <= notes.Text.Length && notes.IsBlankAt(change.Offset))
+                    { clearedRow = change.Offset; break; }
+            // Enter creates an editable empty line. Clearing the contents of a row does not.
+            enteringLine = pendingSort && e.Changes.Any(c => c.RemovedLength == 0 && c.AddedLength > 0 &&
+                c.Offset+c.AddedLength <= body.Text.Length && "\r\n".Contains(body.Text[c.Offset+c.AddedLength-1]));
             IndexLines();
+        }
+
+        private void ReplaceDocument(NoteDocument next,int caret)
+        {
+            if (next.Text == body.Text)
+            {
+                notes = next;
+                body.Select(caret,0);
+                IndexLines();
+                return;
+            }
+            replacing=next;
+            try
+            {
+                using (body.DeclareChangeBlock())
+                {
+                    body.SelectAll();
+                    body.SelectedText=next.Text;
+                    body.Select(caret,0);
+                }
+                notes=next;
+                IndexLines();
+            }
+            finally { replacing=null; }
+        }
+
+        private void SortNotes()
+        {
+            if (!pendingSort || composing || body.SelectionLength!=0) return;
+            int caret=body.CaretIndex;
+            if (notes.EmptyTask == caret || (enteringLine && notes.IsBlankAt(caret))) return;
+            pendingSort=false;
+            var next=notes.Sorted(ref caret,DateTime.Today,clearedRow);
+            if (next!=notes) ReplaceDocument(next,caret);
         }
 
         private void MarkDirty()
@@ -269,28 +353,28 @@ namespace ChineseWeeklyPlanner
             toggled=-1;
             decorations.Children.Clear();
             body.OpacityMask = null;
-            if (dated.Count == 0 || body.ActualHeight <= 0 || body.ActualWidth <= 0) return;
+            if (notes.Boxes.Count == 0 || body.ActualHeight <= 0 || body.ActualWidth <= 0) return;
             string text = body.Text;
             var fade = new LinearGradientBrush { StartPoint=new Point(0,0), EndPoint=new Point(0,1) };
             var dim = Color.FromArgb(110,0,0,0);
             double h = body.ActualHeight;
             // Use text positions rather than line indices: WPF can round line
             // indices differently at non-integer display scaling.
-            int low=0, high=dated.Count;
+            int low=0, high=notes.Boxes.Count;
             while (low < high)
             {
                 int mid=(low+high)/2;
-                Rect a=body.GetRectFromCharacterIndex(dated[mid],false);
+                Rect a=body.GetRectFromCharacterIndex(notes.Boxes[mid],false);
                 if (!a.IsEmpty && a.Bottom<0) low=mid+1;
                 else high=mid;
             }
-            for (int index=Math.Max(0,low-1); index<dated.Count; index++)
+            for (int index=Math.Max(0,low-1); index<notes.Boxes.Count; index++)
             {
-                int key=dated[index];
+                int key=notes.Boxes[index];
                 Rect left=body.GetRectFromCharacterIndex(key,false);
                 if (left.IsEmpty) continue;
                 if (left.Top>=h) break;
-                bool done=completed.Contains(key);
+                bool done=notes.IsDone(key);
                 double middle=left.Top+left.Height/2;
                 int end=text.IndexOfAny(new[]{'\r','\n'},key);
                 if (end<0) end=text.Length;
@@ -298,16 +382,18 @@ namespace ChineseWeeklyPlanner
                 {
                     var check = new CheckBox { IsChecked=done, Width=16, Height=16, Cursor=Cursors.Hand,
                         VerticalContentAlignment=VerticalAlignment.Center, ToolTip=done?"恢复待办":"标记完成" };
+                    if (key==notes.EmptyTask) { check.Focusable=false; check.IsHitTestVisible=false; }
                     DesktopStyle.Box(check,key==animate);if(lightText)check.BorderBrush=Brushes.White;
                     AutomationProperties.SetName(check, (done?"恢复待办 ":"标记完成 ")+text.Substring(key,end-key).Trim());
                     Canvas.SetLeft(check,1);
                     Canvas.SetTop(check,Math.Round(middle-8));
+                    var rendered = notes;
                     check.Click += delegate {
-                        if (readFailed || !dated.Contains(key)) return;
-                        if (!completed.Remove(key)) completed.Add(key);
+                        if (readFailed || notes != rendered || !notes.Boxes.Contains(key)) return;
+                        notes.Toggle(key);
                         toggled=key;
                         MarkDirty();
-                        TrySave(false);
+                        SaveBody(false);
                         QueueDecorations();
                     };
                     decorations.Children.Add(check);
@@ -378,7 +464,8 @@ namespace ChineseWeeklyPlanner
         private AppearanceProfile currentStyle;
         internal void Contrast(bool white){
             lightText=white;
-            ((TextBlock)Children[0]).Foreground=white?Brushes.White:Brush(255,25,34,47);
+            add.Foreground=white?Brushes.White:Brush(255,14,100,94);
+            ((TextBlock)title.Children[0]).Foreground=white?Brushes.White:Brush(255,25,34,47);
             status.Foreground=white?Brushes.White:Brush(255,86,101,119);
             placeholder.Foreground=white?Brush(190,255,255,255):Brush(255,94,111,127);
             ((Button)((Grid)Children[2]).Children[2]).Foreground=white?Brushes.White:Brushes.Black;
@@ -406,6 +493,13 @@ namespace ChineseWeeklyPlanner
         internal bool TrySave(bool showError)
         {
             if (disposed) return !dirty;
+            enteringLine=false;
+            if (notes.EmptyTask>=0) CancelDraft();
+            return SaveBody(showError);
+        }
+
+        private bool SaveBody(bool showError)
+        {
             saveTimer.Stop();
             // A read error must never turn an untouched empty editor into an
             // overwrite of the user's existing file. The save button retries it.
@@ -421,10 +515,12 @@ namespace ChineseWeeklyPlanner
                 // user in the app. An explicit Save button retries the read.
                 return true;
             }
+            SortNotes();
+            saveTimer.Stop();
             if (!dirty) return true;
             try
             {
-                Program.WriteAtomic(file, ChecklistText());
+                Program.WriteAtomic(file, notes.Serialize());
                 dirty = false;
                 SetStatus("已保存 · " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
                     55, 145, 120, null);
@@ -446,6 +542,7 @@ namespace ChineseWeeklyPlanner
                 // ReadText treats an absent file as empty and creates no files.
                 ReadChecklist(Program.ReadText(file));
                 readFailed = false;
+                add.IsEnabled = true;
                 body.IsReadOnly = false;
                 UpdatePlaceholder();
                 SetStatus("自动保存到本地", 110, 145, 159, null);
@@ -454,6 +551,7 @@ namespace ChineseWeeklyPlanner
             catch (Exception ex)
             {
                 readFailed = true;
+                add.IsEnabled = false;
                 body.IsReadOnly = true;
                 UpdatePlaceholder();
                 placeholder.Visibility = Visibility.Collapsed;
@@ -465,7 +563,7 @@ namespace ChineseWeeklyPlanner
 
         private void UpdatePlaceholder()
         {
-            placeholder.Visibility = body.Text.Length == 0 && !readFailed ? Visibility.Visible : Visibility.Collapsed;
+            placeholder.Visibility = body.Text.Length == 0 && notes.EmptyTask < 0 && !readFailed ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void SetStatus(string text, byte red, byte green, byte blue, string detail)

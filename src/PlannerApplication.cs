@@ -33,6 +33,9 @@ namespace ChineseWeeklyPlanner
         private const int WakeCommand = 13;
         private const int ToggleHotkeyId = 0x4D01;
         private const int WmHotkey = 0x0312;
+        private const int WmPowerBroadcast = 0x0218, WmSessionChange = 0x02B1;
+        private const int ResumeAutomatic = 18, ResumeSuspend = 7, ResumeCritical = 6;
+        private const int SessionUnlock = 8, ConsoleConnect = 1, RemoteConnect = 3;
         private const uint CtrlDModifiers = 0x4002; // CONTROL | NOREPEAT.
         private const uint DKey = 0x44;
         private static PlannerApplication activeSession;
@@ -48,6 +51,12 @@ namespace ChineseWeeklyPlanner
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool UnregisterHotKey(IntPtr window, int id);
+
+        [DllImport("wtsapi32.dll")]
+        private static extern bool WTSRegisterSessionNotification(IntPtr window, uint flags);
+
+        [DllImport("wtsapi32.dll")]
+        private static extern bool WTSUnRegisterSessionNotification(IntPtr window);
 
         private static readonly uint CommandMessage = RegisterWindowMessage("ChineseWeeklyPlanner.SessionCommand.v1");
         internal static bool HasSharedTray { get; private set; }
@@ -81,6 +90,9 @@ namespace ChineseWeeklyPlanner
         private bool editorInteropEnabled;
         private int shortcutVariant;
         private DispatcherTimer releaseTimer;
+        private DispatcherTimer hotkeyRetry;
+        private bool sessionNotifications, wakePending;
+        private int retrySeconds = 1;
         private readonly Dictionary<string, EditorForm> editors = new Dictionary<string, EditorForm>(StringComparer.OrdinalIgnoreCase);
         private readonly List<EditorForm> sleepingEditors = new List<EditorForm>();
         private readonly List<EditorForm> shortcutEditors = new List<EditorForm>();
@@ -182,6 +194,7 @@ namespace ChineseWeeklyPlanner
             parameters.Height = 0;
             endpoint = new HwndSource(parameters);
             endpoint.AddHook(EndpointMessage);
+            sessionNotifications = WTSRegisterSessionNotification(endpoint.Handle, 0); // This session only.
             activeSession = this;
             CreateTrayIcon();
             DesktopEnvironmentMonitor.Changed += OnEnvironmentChanged;
@@ -195,6 +208,19 @@ namespace ChineseWeeklyPlanner
 
         private IntPtr EndpointMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            if (message == WmPowerBroadcast || message == WmSessionChange)
+            {
+                long code = wParam.ToInt64();
+                bool wake = message == WmPowerBroadcast
+                    ? code == ResumeAutomatic || code == ResumeSuspend || code == ResumeCritical
+                    : code == SessionUnlock || code == ConsoleConnect || code == RemoteConnect;
+                if (wake && !wakePending && !disposed)
+                {
+                    wakePending = true;
+                    Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(RecoverAfterWake));
+                }
+                return IntPtr.Zero;
+            }
             if (message == WmHotkey && wParam.ToInt32() == ToggleHotkeyId && hotkeyRegistered &&
                 (lParam.ToInt64() & 0xF) == (CurrentHotkeyModifiers & 0xF) && ((lParam.ToInt64() >> 16) & 0xFFFF) == DKey)
             {
@@ -278,11 +304,37 @@ namespace ChineseWeeklyPlanner
             UpdateRuntimeStatus();
         }
 
+        private void RecoverAfterWake()
+        {
+            wakePending = false;
+            if (disposed || exiting) return;
+            if (!sessionNotifications) sessionNotifications = WTSRegisterSessionNotification(endpoint.Handle, 0);
+            DesktopEnvironmentMonitor.RequestCheck();
+            if (backgroundSuspended) return; // Leaving fullscreen re-registers once the monitor catches up.
+            ReleaseVisibilityHotkey();
+            RegisterVisibilityHotkey();
+            if (weekWindow != null) weekWindow.DesktopHost.RecoverAfterWake();
+        }
+
         private void RegisterVisibilityHotkey()
         {
-            if (hotkeyRegistered || endpoint == null || backgroundSuspended || !shortcutEnabled) { UpdateRuntimeStatus(); return; }
+            if (hotkeyRetry != null) hotkeyRetry.Stop();
+            if (exiting || disposed || hotkeyRegistered || endpoint == null || backgroundSuspended || !shortcutEnabled) { UpdateRuntimeStatus(); return; }
             hotkeyRegistered = RegisterHotKey(endpoint.Handle, ToggleHotkeyId, CurrentHotkeyModifiers, DKey);
             hotkeyError = hotkeyRegistered ? 0 : Marshal.GetLastWin32Error();
+            if (hotkeyRegistered) retrySeconds = 1;
+            else
+            {
+                // Another app may still own the chord during startup or a fullscreen transition.
+                if (hotkeyRetry == null)
+                {
+                    hotkeyRetry = new DispatcherTimer(DispatcherPriority.Background, Dispatcher);
+                    hotkeyRetry.Tick += delegate { RegisterVisibilityHotkey(); };
+                }
+                hotkeyRetry.Interval = TimeSpan.FromSeconds(retrySeconds);
+                retrySeconds = Math.Min(15, retrySeconds * 2);
+                hotkeyRetry.Start();
+            }
             UpdateRuntimeStatus();
         }
 
@@ -291,6 +343,8 @@ namespace ChineseWeeklyPlanner
 
         private void ReleaseVisibilityHotkey()
         {
+            if (hotkeyRetry != null) hotkeyRetry.Stop();
+            retrySeconds = 1;
             if (hotkeyRegistered && endpoint != null) UnregisterHotKey(endpoint.Handle, ToggleHotkeyId);
             hotkeyRegistered = false;
         }
@@ -313,7 +367,7 @@ namespace ChineseWeeklyPlanner
             for (int index = 0; index < shortcutItems.Length; index++) shortcutItems[index].Checked = index == (shortcutEnabled ? shortcutVariant : 3);
             shortcutToggleItem.Text = "隐藏 / 恢复" + (shortcutEnabled ? "（" + ShortcutLabel + "）" : String.Empty);
             string state = backgroundSuspended ? (manualSleep ? "手动休眠中 · 快捷键已让出" : "全屏休眠中 · 快捷键已让出") :
-                hotkeyError != 0 && shortcutEnabled ? ShortcutLabel + " 未启用，请用托盘收起" : deferredError;
+                hotkeyError != 0 && shortcutEnabled ? ShortcutLabel + " 注册失败，正在重试，可在托盘改键" : deferredError;
             runtimeStatus.Text = state ?? String.Empty;
             runtimeStatus.Visible = !String.IsNullOrEmpty(state);
         }
@@ -356,7 +410,7 @@ namespace ChineseWeeklyPlanner
         private void ToggleVisibilityFromShortcut()
         {
             if (exiting || disposed || backgroundSuspended) return;
-            bool weekVisible = weekWindow != null && weekWindow.IsVisible;
+            bool weekVisible = weekWindow != null && weekWindow.DesktopHost.IsShown;
             bool appearanceVisible = appearanceWindow != null && appearanceWindow.IsVisible;
             bool editorVisible = false;
             foreach (EditorForm editor in editors.Values) if (editor.Visible) editorVisible = true;
@@ -402,6 +456,13 @@ namespace ChineseWeeklyPlanner
                 finally { oldAppearance.ShowActivated = previouslyActivated; }
             }
             foreach (EditorForm editor in oldEditors) if (!editor.IsDisposed) editor.ShowWithoutFocus();
+            // A tray/minimize button hide does not create a shortcut snapshot.
+            if ((weekWindow == null || !weekWindow.DesktopHost.IsShown) &&
+                (appearanceWindow == null || !appearanceWindow.IsVisible))
+            {
+                foreach (EditorForm editor in editors.Values) if (editor.Visible) return;
+                ShowWeek();
+            }
         }
 
         private System.Windows.Forms.ToolStripMenuItem AddTrayCommand(string label, Action action)
@@ -546,7 +607,11 @@ namespace ChineseWeeklyPlanner
 
         private void OnEnvironmentChanged(object sender, DesktopEnvironmentChangedEventArgs args)
         {
-            if (!disposed) RunSafely(UpdateBackgroundMode);
+            if (disposed) return;
+            bool retryOnReturn = args.DesktopTransition && DesktopEnvironmentMonitor.IsDesktopForeground &&
+                hotkeyRetry != null && hotkeyRetry.IsEnabled;
+            RunSafely(UpdateBackgroundMode);
+            if (retryOnReturn && !backgroundSuspended) RegisterVisibilityHotkey();
         }
 
         private void UpdateBackgroundMode()
@@ -728,11 +793,8 @@ namespace ChineseWeeklyPlanner
             DesktopEnvironmentMonitor.Changed -= OnEnvironmentChanged;
             if (monitorAcquired) { DesktopEnvironmentMonitor.Release(); monitorAcquired = false; }
             ClearShortcutSnapshot();
-            if (hotkeyRegistered && endpoint != null)
-            {
-                UnregisterHotKey(endpoint.Handle, ToggleHotkeyId);
-                hotkeyRegistered = false;
-            }
+            ReleaseVisibilityHotkey();
+            if (sessionNotifications && endpoint != null) WTSUnRegisterSessionNotification(endpoint.Handle);
             if (trayIcon != null)
             {
                 trayIcon.Visible = false;

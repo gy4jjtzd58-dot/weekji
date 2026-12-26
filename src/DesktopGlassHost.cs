@@ -476,6 +476,23 @@ namespace ChineseWeeklyPlanner
             finally { handlingState = false; }
         }
 
+        internal bool IsShown
+        {
+            get
+            {
+                if (disposed || manuallyHidden || !window.IsVisible) return false;
+                IntPtr hwnd = new WindowInteropHelper(window).Handle;
+                return hwnd != IntPtr.Zero && IsWindowVisible(hwnd) && !IsIconic(hwnd);
+            }
+        }
+
+        internal void RecoverAfterWake()
+        {
+            // Repair Shell minimization and z-order, but respect an explicit hide.
+            if (disposed || manuallyHidden || backgroundSuspended || !loaded) return;
+            QueueNativeRestore();
+        }
+
         internal void ShowFromTray()
         {
             if (disposed) return;
@@ -503,6 +520,7 @@ namespace ChineseWeeklyPlanner
             }
             finally { handlingState = false; }
             DesktopEnvironmentMonitor.RequestCheck();
+            if (!IsShown) QueueNativeRestore();
             QueueDesktopPlacement();
         }
 

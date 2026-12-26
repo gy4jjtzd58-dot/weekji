@@ -104,6 +104,14 @@ namespace ChineseWeeklyPlanner
         }
         protected override void OnRender(DrawingContext dc)
         {
+            // Scale the track, arc, percentage and check together from the 38 DIP design.
+            double scale=Math.Min(RenderSize.Width,RenderSize.Height)/38.0;
+            dc.PushTransform(new ScaleTransform(scale,scale));
+            DrawRing(dc);
+            dc.Pop();
+        }
+        private void DrawRing(DrawingContext dc)
+        {
             var center=new Point(19,19);
             var color=RingInk;
             var pen=new Pen(color,2.6){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};

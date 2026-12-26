@@ -12,7 +12,7 @@ namespace ChineseWeeklyPlanner
 {
     internal sealed partial class GlassWeekWindow
     {
-        private readonly WeekRing ring=new WeekRing{Width=38,Height=38};
+        private readonly WeekRing ring=new WeekRing{Width=48,Height=48};
         private string transitioning;
         private Action<bool> finishRename;
         private TextBox activeRename;
@@ -100,8 +100,8 @@ namespace ChineseWeeklyPlanner
                 if(activeRename!=null && !activeRename.IsMouseOver)finishRename(true);
             };
             var titles=(StackPanel)dateRange.Parent;
-            titles.Margin=new Thickness(46,0,4,0);
-            var stats=new Button { Content=ring,Style=style,Width=40,Height=40,HorizontalAlignment=HorizontalAlignment.Left,
+            titles.Margin=new Thickness(56,0,4,0);
+            var stats=new Button { Content=ring,Style=style,Width=50,Height=50,Margin=new Thickness(0,-4,0,-2),HorizontalAlignment=HorizontalAlignment.Left,
                 VerticalAlignment=VerticalAlignment.Top,BorderThickness=new Thickness(0),Background=Brushes.Transparent,
                 ToolTip="点击查看这一周的任务和完成进度" };
             stats.Click+=delegate{OpenTaskList(this,true);};
