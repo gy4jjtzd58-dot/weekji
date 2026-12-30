@@ -17,7 +17,7 @@ namespace ChineseWeeklyPlanner
 {
     // A child control of the planner, with no window, tray icon or background
     // polling of its own. The existing notes.txt remains the source of truth.
-    internal sealed class QuickNotesPanel : Grid, IDisposable
+    internal sealed partial class QuickNotesPanel : Grid, IDisposable
     {
         private readonly string file;
         private readonly TextBox body;
@@ -103,6 +103,8 @@ namespace ChineseWeeklyPlanner
                 IsHitTestVisible = false
             };
             writingLayout.Children.Add(placeholder);
+            editorLayer = writingLayout;
+            SetUpHistory();
 
             Grid footer = new Grid { Margin = new Thickness(3, 4, 0, 0) };
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -143,6 +145,7 @@ namespace ChineseWeeklyPlanner
             save.Click += delegate { if (readFailed && !dirty) LoadNotes(); else TrySave(true); };
             Grid.SetColumn(save, 2);
             footer.Children.Add(save);
+            saveNotes = save;
 
             LoadNotes();
             saveTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
@@ -189,8 +192,8 @@ namespace ChineseWeeklyPlanner
         private bool redrawPending;
         private int toggled=-1;
         private NoteDocument notes = NoteDocument.Read(String.Empty);
-        private readonly List<Dictionary<int, bool>> undo = new List<Dictionary<int, bool>>();
-        private readonly List<Dictionary<int, bool>> redo = new List<Dictionary<int, bool>>();
+        private readonly List<Snapshot> undo = new List<Snapshot>();
+        private readonly List<Snapshot> redo = new List<Snapshot>();
         private NoteDocument replacing;
         private bool composing;
         private bool pendingSort;
@@ -211,9 +214,11 @@ namespace ChineseWeeklyPlanner
             add.Background = Brush(42,128,230,209);
             AutomationProperties.SetName(add,"新建随心记待办");
             title.Children.Add(add);
+            AddHistoryButton(header,style);
             add.Focusable = false;
             add.Click += delegate {
                 if (readFailed || disposed) return;
+                if (inHistory) ToggleHistory();
                 int caret;
                 var next = notes.BeginTask(out caret);
                 if (next != notes) ReplaceDocument(next,caret);
@@ -268,8 +273,11 @@ namespace ChineseWeeklyPlanner
             var to = action == UndoAction.Undo ? redo : undo;
             if (reversing && from.Count > 0)
             {
-                to.Add(notes.Marks);
-                notes = new NoteDocument(body.Text,from[from.Count-1]);
+                to.Add(Capture());
+                var restore = from[from.Count-1];
+                notes = new NoteDocument(body.Text,restore.Marks);
+                history = restore.History;
+                originals = restore.Originals;
                 from.RemoveAt(from.Count-1);
             }
             else
@@ -277,11 +285,14 @@ namespace ChineseWeeklyPlanner
                 if (action == UndoAction.Clear) undo.Clear();
                 if (action == UndoAction.Create && body.UndoLimit != 0)
                 {
-                    undo.Add(notes.Marks);
+                    undo.Add(Capture());
                     if (body.UndoLimit > 0 && undo.Count > body.UndoLimit) undo.RemoveAt(0);
                 }
                 redo.Clear();
-                notes = replacing ?? notes.Edited(body.Text,e.Changes);
+                var next = replacing ?? notes.Edited(body.Text,e.Changes);
+                if (replacing == null && !reversing) TrackRemoved(next,e.Changes);
+                else originals = new Dictionary<int,string>();
+                notes = next;
             }
             pendingSort = !reversing && replacing == null;
             clearedRow = -1;
@@ -391,6 +402,7 @@ namespace ChineseWeeklyPlanner
                     check.Click += delegate {
                         if (readFailed || notes != rendered || !notes.Boxes.Contains(key)) return;
                         notes.Toggle(key);
+                        originals.Remove(key);
                         toggled=key;
                         MarkDirty();
                         SaveBody(false);
@@ -440,6 +452,7 @@ namespace ChineseWeeklyPlanner
         internal void FocusNotes()
         {
             if (disposed || !ownerVisible) return;
+            if (inHistory) ToggleHistory();
             body.Focus();
             Keyboard.Focus(body);
             body.CaretIndex = body.Text.Length;
@@ -479,6 +492,11 @@ namespace ChineseWeeklyPlanner
             SolidColorBrush textBrush = new SolidColorBrush(lightText?Colors.White:AppearanceSettings.TextColor(appearance, true));
             textBrush.Freeze();
             body.Foreground = textBrush;
+            historyButton.Foreground = add.Foreground;
+            historyView.Foreground = textBrush;
+            historyView.FontSize = body.FontSize;
+            historyView.SetValue(Block.LineHeightProperty,appearance.LineHeight);
+            historyHint.Foreground = textBrush;
             body.SetValue(Block.LineHeightProperty, appearance.LineHeight);
             body.SetValue(Block.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight);
             LinearGradientBrush background = new LinearGradientBrush(
@@ -520,7 +538,7 @@ namespace ChineseWeeklyPlanner
             if (!dirty) return true;
             try
             {
-                Program.WriteAtomic(file, notes.Serialize());
+                SavePair(notes.Serialize());
                 dirty = false;
                 SetStatus("已保存 · " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture),
                     55, 145, 120, null);
@@ -540,6 +558,8 @@ namespace ChineseWeeklyPlanner
             try
             {
                 // ReadText treats an absent file as empty and creates no files.
+                RecoverPair();
+                history = savedHistory = Program.ReadText(file+".history");
                 ReadChecklist(Program.ReadText(file));
                 readFailed = false;
                 add.IsEnabled = true;

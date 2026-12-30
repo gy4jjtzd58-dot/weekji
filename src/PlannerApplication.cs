@@ -204,6 +204,7 @@ namespace ChineseWeeklyPlanner
             RegisterVisibilityHotkey();
             if (initiallyShowAppearance) ShowAppearance();
             else ShowWeek();
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(Updates.Ready));
         }
 
         private IntPtr EndpointMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -266,6 +267,8 @@ namespace ChineseWeeklyPlanner
             trayMenu = new System.Windows.Forms.ContextMenuStrip();
             AddTrayCommand("显示 " + AppBrand.Name, ShowWeek);
             AddTrayCommand("外观设置", ShowAppearance);
+            var updater=AddTrayCommand("检查更新", delegate{Updates.Open(null);});
+            Updates.Initialize(dataRoot,updater,RestartForUpdate);
             shortcutToggleItem = AddTrayCommand("隐藏 / 恢复（Ctrl+D）", ToggleVisibilityFromShortcut);
             gameModeItem = AddTrayCommand("全屏时自动休眠", delegate
             {
@@ -298,6 +301,7 @@ namespace ChineseWeeklyPlanner
             trayDrawingIcon = AppBrand.CreateTrayIcon();
             trayIcon.Icon = trayDrawingIcon;
             trayIcon.Text = AppBrand.Name;
+            TrayGlass.Apply(trayMenu);
             trayIcon.ContextMenuStrip = trayMenu;
             trayIcon.DoubleClick += delegate { RunSafely(ShowWeek); };
             trayIcon.Visible = true;
@@ -702,6 +706,16 @@ namespace ChineseWeeklyPlanner
             // Retain the combined window if notes cannot be saved.
             if (weekWindow != null && !weekWindow.TrySaveNotes(!backgroundSuspended)) return false;
             if (weekWindow != null && !weekWindow.PrepareForShutdown()) return false;
+            return true;
+        }
+
+        private bool RestartForUpdate(Action start)
+        {
+            if(exiting || disposed || editors.Count!=0 || !PrepareForShutdown()) return false;
+            if(appearanceWindow!=null) appearanceWindow.Close();
+            if(appearanceWindow!=null) return false;
+            start();
+            TryExit();
             return true;
         }
 

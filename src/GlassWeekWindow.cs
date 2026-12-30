@@ -475,7 +475,7 @@ namespace ChineseWeeklyPlanner
                         cell.Padding=small?new Thickness(3,2,1,2):new Thickness(6,3,4,3);
                         cell.CornerRadius=new CornerRadius(small?12:20);
                     };
-                    var options = new ContextMenu();
+                    var options = Glass.Menu();
                     var create = new MenuItem {Header="新建任务"};
                     create.Click += delegate { NewAt(editDay,editPeriod); };
                     options.Items.Add(create);
@@ -1020,7 +1020,7 @@ namespace ChineseWeeklyPlanner
                     Color.FromArgb(AppearanceSettings.BackgroundAlpha(appearance, 1.0 / 3.0), 255, 255, 255));
         }
 
-        private static Style CreateButtonStyle()
+        internal static Style CreateButtonStyle()
         {
             return (Style)XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>
               <Setter Property='Background' Value='#10FFFFFF'/>

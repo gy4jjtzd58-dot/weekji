@@ -45,7 +45,7 @@ namespace ChineseWeeklyPlanner
             contrastButton.FontSize=17;contrastButton.BorderThickness=new Thickness(0);
             contrastButton.HorizontalAlignment=HorizontalAlignment.Left;
             contrastButton.Margin=new Thickness(0,0,0,5);
-            var menu=new ContextMenu();contrastButton.ContextMenu=menu;
+            var menu=Glass.Menu();contrastButton.ContextMenu=menu;
             contrastButton.Click+=delegate{menu.PlacementTarget=contrastButton;menu.IsOpen=true;};
             string[] labels={"浅色壁纸 · 深色字","深色壁纸 · 白色字","自动适应背景亮度"};
             for(int j=0;j<labels.Length;j++){

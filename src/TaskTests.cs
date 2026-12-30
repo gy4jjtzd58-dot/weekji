@@ -146,7 +146,97 @@ namespace ChineseWeeklyPlanner
                 Assert(edge==today.AddHours(h<12?12:h<18?18:24) && edge>stamp,"next highlight");
                 Assert(LocalRules.Period(h)==(h<12?0:h<18?1:2),"current period");
             }
+            TestArchive(root);
+            TestUpdates(root);
             Console.WriteLine("Local task tests: PASS ("+checks+")");
+        }
+
+        private static void TestArchive(string root)
+        {
+            string file=Path.Combine(root,"history-case.txt");
+            using(var empty=new QuickNotesPanel(file,GlassWeekWindow.CreateButtonStyle()))
+            {
+                var toggle=typeof(QuickNotesPanel).GetMethod("ToggleHistory",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+                toggle.Invoke(empty,null);
+                var hint=(System.Windows.Controls.TextBlock)typeof(QuickNotesPanel).GetField("historyHint",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).GetValue(empty);
+                Assert(hint.Text=="待办事项删除后归档于此" && hint.Visibility==Visibility.Visible,"history empty state");
+            }
+            const string yesterday="☑ 2027.1.1 交论文";
+            const string plain="☑ 洗衣服";
+            const string dated="☑ 2027.1.3 还书";
+            Program.WriteAtomic(file,"普通正文\r\n☐ 未完成\r\n"+plain+"\r\n"+yesterday+"\r\n"+dated);
+            using(var notes=new QuickNotesPanel(file,GlassWeekWindow.CreateButtonStyle()))
+            {
+                var input=(System.Windows.Controls.TextBox)typeof(QuickNotesPanel).GetField("body",
+                    System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(notes);
+                notes.Measure(new Size(320,500)); notes.Arrange(new Rect(0,0,320,500));input.ApplyTemplate();
+                int start=input.Text.IndexOf("2027.1.1",StringComparison.Ordinal);
+                input.Select(start,yesterday.Length-2+2);
+                input.SelectedText="";
+                Assert(notes.TrySave(false) && Program.ReadText(file+".history")==yesterday+"\r\n","first archive");
+                input.SelectAll();
+                input.SelectedText="";
+                string expected=yesterday+"\r\n"+plain+"\r\n"+dated+"\r\n";
+                Assert(notes.TrySave(false) && Program.ReadText(file+".history")==expected,"batch order, exclude prose and unfinished");
+                input.Undo();
+                Assert(notes.TrySave(false) && Program.ReadText(file+".history")==yesterday+"\r\n","undo archive");
+                input.Redo();
+                Assert(notes.TrySave(false) && Program.ReadText(file+".history")==expected,"redo archive once");
+            }
+            Program.WriteAtomic(file,plain+"\r\n"+dated);
+            using(var notes=new QuickNotesPanel(file,GlassWeekWindow.CreateButtonStyle()))
+            {
+                var input=(System.Windows.Controls.TextBox)typeof(QuickNotesPanel).GetField("body",
+                    System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(notes);
+                input.Select(0,1);input.SelectedText="";input.Select(0,1);input.SelectedText="";
+                input.Select(0,1);input.SelectedText="";
+                Assert(notes.TrySave(false) && Program.ReadText(file+".history").EndsWith(dated+"\r\n"+plain+"\r\n"),
+                    "character deletion keeps full title after reopen");
+                Assert(Program.ReadText(file)==dated,"surviving row stays checked");
+                var toggle=typeof(QuickNotesPanel).GetMethod("ToggleHistory",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+                toggle.Invoke(notes,null);
+                Assert(input.Visibility==Visibility.Collapsed,"history replaces editor");
+                toggle.Invoke(notes,null);
+                Assert(input.Visibility==Visibility.Visible && input.Text==dated.Substring(2),"editor intact after history");
+                string before=Program.ReadText(file+".history");
+                input.Select(input.Text.Length-2,2);input.SelectedText="复习";
+                Assert(notes.TrySave(false) && Program.ReadText(file+".history")==before,"rename is not removal");
+            }
+            string same="☑ duplicate";
+            Program.WriteAtomic(file,same+"\r\n"+same);
+            using(var notes=new QuickNotesPanel(file,GlassWeekWindow.CreateButtonStyle()))
+            {
+                var input=(System.Windows.Controls.TextBox)typeof(QuickNotesPanel).GetField("body",
+                    System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(notes);
+                input.SelectAll();input.SelectedText="";
+                Assert(notes.TrySave(false) && Program.ReadText(file+".history").EndsWith(same+"\r\n"+same+"\r\n"),"independent duplicate tasks");
+            }
+            Program.WriteAtomic(file+".pending","WeekJi-1\n"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("restored"))+
+                "\n"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(same+"\r\n"))+"\n");
+            using(var notes=new QuickNotesPanel(file,GlassWeekWindow.CreateButtonStyle()))
+            {
+                Assert(notes.NotesText=="restored" && Program.ReadText(file+".history")==same+"\r\n" && !File.Exists(file+".pending"),"recover interrupted archive exactly once");
+            }
+        }
+
+        private static void TestUpdates(string root)
+        {
+            var info=ReleaseInfo.Parse("2.11.0\n"+new string('a',64)+"\n测试内容");
+            Assert(info.Version>new Version("2.9.0"),"numeric versions");
+            bool blocked=false;
+            try{ReleaseInfo.Parse("../../\n"+new string('a',64)+"\n无效");}catch(InvalidDataException){blocked=true;}
+            Assert(blocked,"reject invalid version");
+            string live=Path.Combine(root,"dummy-main"),incoming=live+"-next",backup=live+"-backup";
+            blocked=false;
+            try{Updates.Extract(new byte[]{1,2,3},info,incoming);}catch(InvalidDataException){blocked=true;}
+            Assert(blocked && !File.Exists(incoming),"corrupt package blocked before write");
+            File.WriteAllText(live,"old"); File.WriteAllText(incoming,"new");
+            bool rolled=false;
+            try{ Updates.Swap(live,incoming,backup,delegate{return false;}); }catch(IOException){rolled=true;}
+            Assert(rolled && File.ReadAllText(live)=="old","failed startup rollback");
+            File.WriteAllText(incoming,"new");
+            Updates.Swap(live,incoming,backup,delegate{return true;});
+            Assert(File.ReadAllText(live)=="new" && File.ReadAllText(backup)=="old","replace and backup");
         }
     }
 }

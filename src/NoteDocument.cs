@@ -104,7 +104,7 @@ namespace ChineseWeeklyPlanner
             else Marks[key] = !IsDone(key);
         }
 
-        private int LineEnd(int start)
+        internal int LineEnd(int start)
         {
             int end = Text.IndexOfAny(new[]{'\r','\n'}, start);
             return end < 0 ? Text.Length : end;

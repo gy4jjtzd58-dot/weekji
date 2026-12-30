@@ -50,8 +50,8 @@ namespace ChineseWeeklyPlanner
             Title = "week记 · 外观设置";
             MaxWidth = Math.Max(320, SystemParameters.WorkArea.Width - 32);
             MaxHeight = Math.Max(240, SystemParameters.WorkArea.Height - 32);
-            Width = Math.Min(500, MaxWidth);
-            Height = Math.Min(650, MaxHeight);
+            Width = Math.Min(504, MaxWidth);
+            Height = Math.Min(628, MaxHeight);
             MinWidth = Math.Min(460, MaxWidth);
             MinHeight = Math.Min(620, MaxHeight);
             ResizeMode = ResizeMode.CanMinimize;
@@ -74,24 +74,18 @@ namespace ChineseWeeklyPlanner
             layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Content = layout;
-
-            StackPanel heading = new StackPanel { Margin = new Thickness(0, 0, 0, 17) };
-            heading.Children.Add(new TextBlock { Text = "外观设置", FontSize = 23, Margin = new Thickness(0, 0, 0, 6) });
-            heading.Children.Add(new TextBlock
-            {
-                Text = "分别调整周计划和随心记，拖动滑块即可预览。",
-                Foreground = MutedBrush(), FontSize = 12, TextWrapping = TextWrapping.Wrap
-            });
+            Glass.Shell(this, layout);
+            var heading = Glass.Heading(this,"外观设置","\uE790");
+            var update = Glass.Button("检查更新",false);
+            update.MinWidth=92;
+            update.Margin=new Thickness(0,0,9,0);
+            update.Height=29;
+            update.FontSize=12;
+            DockPanel.SetDock(update,Dock.Right);
+            heading.Children.Insert(1,update);
+            Updates.Bind(update,this);
             layout.Children.Add(heading);
-
-            TabControl tabs = new TabControl
-            {
-                Background = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(222, 228, 235)),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(17, 10, 17, 12)
-            };
+            var tabs = new TabControl {Template=Glass.Tabs,Foreground=Glass.Text};
             AutomationProperties.SetName(tabs, "调整对象");
             Grid.SetRow(tabs, 1);
             layout.Children.Add(tabs);
@@ -146,6 +140,7 @@ namespace ChineseWeeklyPlanner
             Grid.SetColumn(accept, 2);
             footer.Children.Add(accept);
 
+            KeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Escape)Close();};
             Closing += OnClosing;
             RefreshPanels();
         }
@@ -154,14 +149,16 @@ namespace ChineseWeeklyPlanner
         {
             ProfileControls controls = new ProfileControls { Notes = notes };
             string target = notes ? "随心记" : "周计划";
-            StackPanel panel = new StackPanel();
+            StackPanel panel = new StackPanel { Cursor=Cursors.Arrow };
+            System.Windows.Documents.TextElement.SetForeground(panel,Glass.Text);
             ScrollViewer scroller = new ScrollViewer
             {
                 Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Padding = new Thickness(0, 0, 5, 0)
             };
-            TabItem tab = new TabItem { Header = target, Content = scroller, Padding = new Thickness(19, 7, 19, 7) };
+            DesktopStyle.Scroll(scroller);
+            TabItem tab = new TabItem { Template=Glass.Tab, Cursor=Cursors.Hand, Header = target, Content = scroller, Padding = new Thickness(19, 7, 19, 7) };
             AutomationProperties.SetName(tab, target);
             tabs.Items.Add(tab);
 
@@ -179,10 +176,10 @@ namespace ChineseWeeklyPlanner
             });
             Border sample = new Border
             {
-                Height = 121, CornerRadius = new CornerRadius(10), ClipToBounds = true,
-                Background = new LinearGradientBrush(Color.FromRgb(178, 209, 215), Color.FromRgb(219, 203, 224), 25)
+                Height = 116, CornerRadius = new CornerRadius(16), ClipToBounds = true,
+                Background = new LinearGradientBrush(Color.FromRgb(161, 217, 210), Color.FromRgb(180, 184, 219), 25)
             };
-            controls.SampleSurface = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 7, 16, 7) };
+            controls.SampleSurface = new Border { CornerRadius = new CornerRadius(16), Padding = new Thickness(16, 7, 16, 7) };
             sample.Child = controls.SampleSurface;
             controls.Sample = new TextBlock
             {
@@ -196,7 +193,7 @@ namespace ChineseWeeklyPlanner
             panel.Children.Add(sample);
             panel.Children.Add(new TextBlock
             {
-                Text = "保存后保留设置；取消会恢复本次调整前的外观。",
+                Text = "拖动滑块可实时预览，取消后恢复原设置。",
                 Foreground = MutedBrush(), FontSize = 11,
                 TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0)
             });
@@ -231,13 +228,13 @@ namespace ChineseWeeklyPlanner
             value = new TextBlock
             {
                 MinWidth = 55, TextAlignment = TextAlignment.Right,
-                Foreground = MutedBrush(), VerticalAlignment = VerticalAlignment.Center
+                Foreground = Glass.Mint, VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(value, 1);
             row.Children.Add(value);
             Slider slider = new Slider
             {
-                Minimum = minimum, Maximum = maximum, TickFrequency = tick,
+                Template=Glass.Range, IsMoveToPointEnabled=true, Minimum = minimum, Maximum = maximum, TickFrequency = tick,
                 IsSnapToTickEnabled = false, SmallChange = tick, LargeChange = tick * 4,
                 Margin = new Thickness(0, 5, 0, 0), Height = 25,
                 VerticalAlignment = VerticalAlignment.Center
@@ -336,22 +333,14 @@ namespace ChineseWeeklyPlanner
 
         private static Button CreateButton(string label, bool primary)
         {
-            Button button = new Button
-            {
-                Content = label, MinWidth = 72, Padding = new Thickness(13, 7, 13, 7),
-                FontWeight = FontWeights.Normal, Cursor = Cursors.Hand,
-                Foreground = primary ? Brushes.White : new SolidColorBrush(Color.FromRgb(47, 58, 71)),
-                Background = new SolidColorBrush(primary ? Color.FromRgb(54, 104, 158) : Color.FromRgb(247, 249, 251)),
-                BorderBrush = new SolidColorBrush(primary ? Color.FromRgb(54, 104, 158) : Color.FromRgb(212, 220, 230)),
-                BorderThickness = new Thickness(1)
-            };
-            AutomationProperties.SetName(button, label);
+            var button=Glass.Button(label,primary);
+            if(label=="恢复默认")button.MinWidth=84;
             return button;
         }
 
         private static SolidColorBrush MutedBrush()
         {
-            return new SolidColorBrush(Color.FromRgb(104, 116, 131));
+            return Glass.Soft;
         }
     }
 }

@@ -284,7 +284,7 @@ namespace ChineseWeeklyPlanner
                 if(item.Clock!="")title.MouseLeftButtonUp+=delegate(object o,MouseButtonEventArgs e){
                     e.Handled=true;EditItem(this,item);
                 };
-                var menu=new ContextMenu();
+                var menu=Glass.Menu();
                 var edit=new MenuItem{Header="编辑任务"};
                 edit.Click+=delegate{EditItem(this,item);};
                 menu.Items.Add(edit);
@@ -418,18 +418,19 @@ namespace ChineseWeeklyPlanner
         {
             var dlg=Sheet(owner,caption,542);
             var body=TaskSurface(dlg,caption);
-            var info=LabelText(item.Warning==""?"每 30 分钟一档，输入 12.30 或 1230 均可。":item.Warning,13,item.Warning==""?Muted:Rust);
+            var info=LabelText(item.Warning==""?"时间可直接输入 12.30 或 1230，也可从列表选择。":item.Warning,13,item.Warning==""?Glass.Soft:Glass.Error);
             info.Margin=new Thickness(1,0,0,9);info.FontSize=12;
-            body.Children.Add(info);
-            var name=new TextBox {Text=item.Title,Template=EditorTemplate,Foreground=Ink,Height=44,FontSize=16,Tag="准备做什么？",MaxLength=1500};
+
+            var name=new TextBox {Text=item.Title,Template=EditorTemplate,Foreground=Glass.Text,Height=46,CaretBrush=Glass.Mint,FontSize=16,Tag="准备做什么？",MaxLength=1500};
             AutomationProperties.SetName(name,"任务名称");
             body.Children.Add(name);
+            info.Margin=new Thickness(2,9,0,0);body.Children.Add(info);
             var labels=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,16,0,5)};
             body.Children.Add(labels);
-            var dateLabel=LabelText("日期",12,Muted); dateLabel.Width=147;labels.Children.Add(dateLabel);
-            var slotLabel=LabelText("时段",12,Muted);slotLabel.Width=107;labels.Children.Add(slotLabel);
-            var startLabel=LabelText("开始时间",12,Muted);startLabel.Width=118;labels.Children.Add(startLabel);
-            labels.Children.Add(LabelText("结束（可选）",12,Muted));
+            var dateLabel=LabelText("日期",12,Glass.Soft); dateLabel.Width=147;labels.Children.Add(dateLabel);
+            var slotLabel=LabelText("时段",12,Glass.Soft);slotLabel.Width=107;labels.Children.Add(slotLabel);
+            var startLabel=LabelText("开始时间",12,Glass.Soft);startLabel.Width=118;labels.Children.Add(startLabel);
+            labels.Children.Add(LabelText("结束（可选）",12,Glass.Soft));
             var fields=new StackPanel {Orientation=Orientation.Horizontal};
             body.Children.Add(fields);
             var date=new DatePicker {SelectedDate=item.Day,Width=150,Height=32,Margin=new Thickness(0,0,10,0),
@@ -442,7 +443,7 @@ namespace ChineseWeeklyPlanner
             var time=TimeField(item.Clock,delegate{return ClockField.Initial("",slot.SelectedIndex,false);});
             var end=TimeField(item.End,delegate{return ClockField.Initial(time.Text,slot.SelectedIndex,true);});
             fields.Children.Add(date);fields.Children.Add(slot);fields.Children.Add(time);
-            var dash=LabelText("–",13,Muted);dash.Width=18;dash.TextAlignment=TextAlignment.Center;
+            var dash=LabelText("–",13,Glass.Soft);dash.Width=18;dash.TextAlignment=TextAlignment.Center;
             fields.Children.Add(dash);fields.Children.Add(end);
             AutomationProperties.SetName(time,"开始时间");AutomationProperties.SetName(end,"结束时间");
             var options=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,12,0,0)};
@@ -450,23 +451,23 @@ namespace ChineseWeeklyPlanner
             var count=new TextBox{Text=item.Count.ToString(),Width=42,Height=30,MaxLength=2,VerticalContentAlignment=VerticalAlignment.Center,HorizontalContentAlignment=HorizontalAlignment.Center};
             var deadline=new CheckBox{Content="截止任务",IsChecked=item.Deadline,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(16,0,0,0)};
             StyleChoice(repeat);repeat.Width=137;
-            count.Template=EditorTemplate;count.Width=50;count.Height=34;
-            deadline.Template=DeadlineTemplate;deadline.FontSize=13;deadline.Foreground=Ink;
+            count.Template=EditorTemplate;count.Foreground=Glass.Text;count.CaretBrush=Glass.Mint;count.Width=50;count.Height=34;
+            deadline.Template=DeadlineTemplate;deadline.FontSize=13;deadline.Foreground=Glass.Text;
             AutomationProperties.SetName(repeat,"重复频率");AutomationProperties.SetName(count,"总次数（含首次）");
             if(item.Series==""){
                 options.Children.Add(repeat);
                 var times=new StackPanel{Orientation=Orientation.Horizontal};
-                times.Children.Add(LabelText("   共 ",13,Muted));times.Children.Add(count);times.Children.Add(LabelText(" 次（含首次）",13,Muted));
+                times.Children.Add(LabelText("   共 ",13,Glass.Soft));times.Children.Add(count);times.Children.Add(LabelText(" 次（含首次）",13,Glass.Soft));
                 options.Children.Add(times);
                 Action update=delegate{
                     times.Visibility=repeat.SelectedIndex>0?Visibility.Visible:Visibility.Collapsed;
                     if(repeat.SelectedIndex==4)info.Text="每月同一天，遇到没有该日期的月份自动跳过。";
                     else if(repeat.SelectedIndex==2)info.Text="工作日按周一至周五计算，未扣除节假日。";
                     else if(repeat.SelectedIndex>0)info.Text="可设 2 至 99 次，各次独立勾选、改期或删除。";
-                    else info.Text=item.Warning==""?"每 30 分钟一档，输入 12.30 或 1230 均可。":item.Warning;
+                    else info.Text=item.Warning==""?"时间可直接输入 12.30 或 1230，也可从列表选择。":item.Warning;
                 };
                 repeat.SelectionChanged+=delegate{update();};update();
-            }else options.Children.Add(LabelText("重复任务 · 仅修改本次",13,Muted));
+            }else options.Children.Add(LabelText("重复任务 · 仅修改本次",13,Glass.Soft));
             options.Children.Add(deadline);
             body.Children.Add(options);
             Action sync=delegate{
@@ -478,9 +479,9 @@ namespace ChineseWeeklyPlanner
             time.AddHandler(TextBox.TextChangedEvent,new TextChangedEventHandler(delegate{sync();}),true);
             string guidance=info.Text;
             Action clearError=delegate{
-                if(info.Foreground==Rust){
+                if(info.Foreground==Glass.Error){
                     info.Text=guidance;
-                    info.Foreground=Muted;
+                    info.Foreground=Glass.Soft;
                 }
             };
             foreach(var field in new[]{time,end})field.AddHandler(TextBox.TextChangedEvent,new TextChangedEventHandler(delegate{clearError();}),true);
@@ -513,12 +514,13 @@ namespace ChineseWeeklyPlanner
                 body.Children.Add(choices);
             }
             foreach(Button chip in quick.Children){
-                chip.Background=Brush(150,255,255,255);chip.Foreground=Teal;chip.FontSize=12;
+                chip.Background=Glass.Tint;chip.Foreground=Glass.Mint;chip.FontSize=12;
             }
             var actions=new DockPanel {Margin=new Thickness(0,21,0,0),LastChildFill=false};
-            body.Children.Add(actions);
+            body.Children.Add(new Border{Height=1,Background=Glass.Stroke,Margin=new Thickness(0,18,0,0)});
+            actions.Margin=new Thickness(0,14,0,0);body.Children.Add(actions);
             var ok=ActionButton(accept,92,delegate{
-                info.Foreground=Rust;
+                info.Foreground=Glass.Error;
                 if(item.Alternative.HasValue && !date.SelectedDate.HasValue){info.Text="请先选择一个日期";return;}
                 if(String.IsNullOrWhiteSpace(name.Text)){info.Text="请填写任务名称";name.Focus();return;}
                 string clock=ClockField.Format(time.Text),until=ClockField.Format(end.Text);
@@ -546,14 +548,14 @@ namespace ChineseWeeklyPlanner
                 item.Day=date.SelectedDate;item.Slot=slot.SelectedIndex;item.Clock=clock;item.Title=name.Text.Trim();
                 item.Warning="";dlg.DialogResult=true;
             },true);
-            ok.Height=36;ok.FontSize=14;ok.IsDefault=true; DockPanel.SetDock(ok,Dock.Right);actions.Children.Add(ok);
+            ok.Background=Glass.Mint;ok.Foreground=Glass.Night;ok.Height=36;ok.FontSize=14;ok.IsDefault=true; DockPanel.SetDock(ok,Dock.Right);actions.Children.Add(ok);
             var cancel=ActionButton("取消",74,delegate{dlg.Close();});
-            cancel.Background=Brushes.Transparent;cancel.Height=36;cancel.FontSize=13;DockPanel.SetDock(cancel,Dock.Right);actions.Children.Add(cancel);
+            cancel.Foreground=Glass.Text;cancel.Background=Brushes.Transparent;cancel.Height=36;cancel.FontSize=13;DockPanel.SetDock(cancel,Dock.Right);actions.Children.Add(cancel);
             if(book.Items.Any(i=>i.Id==item.Id)){
                 var delete=ActionButton("删除任务",82,delegate{
                     if(DeleteTask(dlg,item)) dlg.Close();
                 });
-                delete.Foreground=Rust;actions.Children.Add(delete);
+                delete.Background=Glass.Tint;delete.Foreground=Glass.Error;actions.Children.Add(delete);
             }
             dlg.ContentRendered+=delegate{name.Focus();name.CaretIndex=name.Text.Length;};
             return dlg.ShowDialog()==true;

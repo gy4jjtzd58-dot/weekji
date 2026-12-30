@@ -6,9 +6,9 @@ Week记 是一款常驻 Windows 桌面的透明周计划。左边安排一周的
 >
 > **隐藏或恢复**　按 **`Ctrl + D`** 隐藏 Week记，再按一次 **`Ctrl + D`** 恢复。
 
-**[下载 Windows 便携版 · V2.1.0](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.1.0-Windows.zip)**　·　**[AIGC宣传片](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d)**　·　[快速上手](#快速上手)　·　[更新日志](#更新日志)
+**[下载 Windows 便携版 · V2.2.0](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.2.0-Windows.zip)**　·　**[AIGC宣传片](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d)**　·　[快速上手](#快速上手)　·　[更新日志](#更新日志)
 
-无需注册，离线可用，数据保存在本机
+无需注册，日程和笔记保存在本机，离线可用。默认每天首次启动时联网检查版本，可在「检查更新」中关闭。
 
 ![Week记实际桌面效果，左侧周计划突出今天和当前时段，右侧随心记列出待办](assets/desktop.png)
 
@@ -26,9 +26,13 @@ Week记 是一款常驻 Windows 桌面的透明周计划。左边安排一周的
 | 后天或者周五去医院 | 列出两个日期供你选择 |
 | 买牛奶 | 先放进待办，等确定日期后再安排 |
 
+### 随心记历史记录
+
+勾选后，待办会留在原处并划掉。删除已完成的待办后，点随心记右上角的时钟图标查看历史，再点一次回到编辑区。先删除的排在上面，后删除的追加到末尾。一次删除多条时，按原来的上下顺序归档。普通笔记和未勾选的待办不会进入历史记录。
+
 ## 快速上手
 
-1. [下载便携版](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.1.0-Windows.zip)，完整解压后运行 `WeekJi\App\WeekJi.exe`。
+1. [下载便携版](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.2.0-Windows.zip)，完整解压后运行 `WeekJi\App\WeekJi.exe`。
 2. 点击窗口，按 `Ctrl + K` 开始速记。也可以双击周表里上午、下午或晚上的空白格，直接新建任务。
 3. 时间下拉框每半小时一档，也能手动输入任意分钟。在时间框里输入 `12.30` 或 `1230` 都会识别为 `12:30`。
 
@@ -58,19 +62,24 @@ Week记 是一款常驻 Windows 桌面的透明周计划。左边安排一周的
 <details>
 <summary>数据备份与版本升级</summary>
 
-周任务、随心记和个人设置保存在 `WeekJi\Data` 中。升级前从托盘退出应用，备份整个 `Data` 文件夹，再用新版 `App` 文件夹替换旧版同名文件夹，保留原有 `Data`。
+从旧版首次升级时，请先从托盘退出，备份整个 `Data` 文件夹，然后将新版 `App` 放回原目录。请保留原有的 `Data`。历史记录保存在 `Data/notes.txt.history` 中。
+
+从 V2.2.0 起，右键任务栏托盘图标，选择「检查更新」，也可以在「外观设置」中点击同名按钮。检测到新版后可查看说明，选择「立即更新」后程序会下载并校验更新包、保存笔记、替换程序并重新启动。检查更新只向 GitHub 请求版本文件，无需上传笔记或日程。
+
 
 </details>
 
 <details>
 <summary>从源码构建</summary>
 
-在装有 .NET Framework 4.x 的 Windows 10/11 上，从仓库根目录打开 PowerShell，运行以下命令。构建脚本会自动执行本地测试。
+在装有 .NET Framework 4.8 的 Windows 10/11 上，从仓库根目录打开 PowerShell，运行以下命令。构建脚本会自动执行本地测试。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 .\dist\WeekJi\App\WeekJi.exe --week
 ```
+
+发布新版时，先修改程序集版本和本文中的版本号，再运行 `.\scripts\Package.ps1 -Notes "本次更新说明"`。请将生成的便携包与 `downloads/stable.txt` 在同一次提交中发布到 main。打包脚本只包含程序、说明、快捷方式脚本及配图。
 
 </details>
 
@@ -92,9 +101,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 
 ### 第三版 · 随心记与快捷键优化
 
-2026 年 12 月 26 日 · 当前版本 V2.1.0
+2026 年 12 月 26 日 · V2.1.0
 
 - **没定日期也能记待办。** 点击随心记旁的「＋」，直接在列表中新出现的复选框旁输入。
 - **自动补位与跨年排序。** 删掉一行，后面的事项自动补位。普通笔记和无日期待办排在前面，年底的 `12.28` 会排在次年的 `1.1` 前面。
 - **进度更醒目。** 放大左上角的完成率圆环和百分比。
 - **改善快捷键恢复。** 修复点击最小化或关闭按钮收起窗口后，按 `Ctrl + D` 无法恢复的问题。电脑唤醒、解锁或退出全屏后，快捷键注册失败时会自动重试。
+
+### 第四版 · 历史记录、应用内更新与界面调整
+
+2026 年 12 月 30 日 · 当前版本 V2.2.0
+
+- **随心记历史记录。** 支持查看已完成后删除的待办，保留实际删除顺序。
+- **检查更新。** 支持手动检查与每日静默检查，有新版本时显示小红点。
+- **统一界面。** 调整托盘、周计划右键和明暗模式菜单，重新设计任务窗口与外观设置。

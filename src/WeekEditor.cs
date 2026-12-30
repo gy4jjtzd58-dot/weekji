@@ -31,6 +31,7 @@ namespace ChineseWeeklyPlanner
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args.Length>0 && args[0]=="--apply-weekji") return Updates.Apply(args);
             if (args.Length == 0) args = new[] { "--week" };
             if (args.Length == 1 && args[0] == "--self-test")
                 return SelfTest();
