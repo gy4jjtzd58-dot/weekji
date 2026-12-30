@@ -360,7 +360,10 @@ namespace ChineseWeeklyPlanner
 
         private void RenderChecklist()
         {
-            int animate=toggled;
+            // A single renderer keeps the gutter, dimming and wrapped strike lines identical.
+            var body=inHistory?historyView:this.body;
+            var notes=inHistory?archivedNotes:this.notes;
+            int animate=inHistory?-1:toggled;
             toggled=-1;
             decorations.Children.Clear();
             body.OpacityMask = null;
@@ -393,14 +396,14 @@ namespace ChineseWeeklyPlanner
                 {
                     var check = new CheckBox { IsChecked=done, Width=16, Height=16, Cursor=Cursors.Hand,
                         VerticalContentAlignment=VerticalAlignment.Center, ToolTip=done?"恢复待办":"标记完成" };
-                    if (key==notes.EmptyTask) { check.Focusable=false; check.IsHitTestVisible=false; }
+                    if (inHistory || key==notes.EmptyTask) { check.Focusable=false; check.IsHitTestVisible=false; }
                     DesktopStyle.Box(check,key==animate);if(lightText)check.BorderBrush=Brushes.White;
-                    AutomationProperties.SetName(check, (done?"恢复待办 ":"标记完成 ")+text.Substring(key,end-key).Trim());
+                    AutomationProperties.SetName(check, inHistory?"已归档":(done?"恢复待办 ":"标记完成 ")+text.Substring(key,end-key).Trim());
                     Canvas.SetLeft(check,1);
                     Canvas.SetTop(check,Math.Round(middle-8));
                     var rendered = notes;
-                    check.Click += delegate {
-                        if (readFailed || notes != rendered || !notes.Boxes.Contains(key)) return;
+                    if(!inHistory)check.Click += delegate {
+                        if (inHistory || readFailed || this.notes != rendered || !notes.Boxes.Contains(key)) return;
                         notes.Toggle(key);
                         originals.Remove(key);
                         toggled=key;
@@ -496,6 +499,7 @@ namespace ChineseWeeklyPlanner
             historyView.Foreground = textBrush;
             historyView.FontSize = body.FontSize;
             historyView.SetValue(Block.LineHeightProperty,appearance.LineHeight);
+            historyView.SetValue(Block.LineStackingStrategyProperty,LineStackingStrategy.BlockLineHeight);
             historyHint.Foreground = textBrush;
             body.SetValue(Block.LineHeightProperty, appearance.LineHeight);
             body.SetValue(Block.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight);

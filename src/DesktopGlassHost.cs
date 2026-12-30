@@ -678,11 +678,22 @@ namespace ChineseWeeklyPlanner
         private static bool ForegroundAllowsDesktopBand(IntPtr handle)
         {
             IntPtr foreground = GetForegroundWindow();
-            if (foreground == handle || GetProp(foreground, DesktopComponentProperty) != IntPtr.Zero)
+            if (foreground == handle || DesktopEnvironmentMonitor.IsOurWindow(foreground) || GetProp(foreground, DesktopComponentProperty) != IntPtr.Zero)
                 return true; // A real click may edit either desktop component.
             string className = NativeClass(foreground);
             return className == "Progman" || className == "WorkerW" ||
                 className == "Shell_TrayWnd" || className == "Shell_SecondaryTrayWnd";
+        }
+
+        // The foreground hook skips our own process, so modal and modeless dialogs
+        // explicitly re-evaluate the shell boundary on entry and on return.
+        internal void DialogChanged()
+        {
+            if(disposed || !loaded || manuallyHidden || backgroundSuspended)return;
+            DesktopEnvironmentMonitor.RequestCheck();
+            if(!IsShown)QueueNativeRestore();
+            QueueDesktopPlacement();
+            StartShellTransitionRecovery();
         }
 
         private void SubscribeToDesktopEnvironment()
@@ -792,6 +803,15 @@ namespace ChineseWeeklyPlanner
             followsRaisedDesktop = allowRaisedBand;
             uint flags = SwpNoMove | SwpNoSize | SwpNoActivate | SwpNoOwnerZOrder | SwpNoSendChanging;
             bool topmost = (GetExtendedStyle(handle) & WsExTopmost) != 0;
+            var active=GetForegroundWindow();
+            if(allowRaisedBand && active!=handle && DesktopEnvironmentMonitor.IsOurWindow(active)
+                && IsWindowVisible(active) && !IsIconic(active))
+            {
+                // Keep the planner immediately below the active WeekJi dialog.
+                // Never send it behind the temporarily raised Explorer wallpaper.
+                if(GetWindow(handle,GwHwndPrevious)==active)return lastPlacementSucceeded=true;
+                return lastPlacementSucceeded=SetWindowPos(handle,active,0,0,0,0,flags);
+            }
             if (allowRaisedBand)
             {
                 // Show Desktop temporarily promotes the desktop over normal

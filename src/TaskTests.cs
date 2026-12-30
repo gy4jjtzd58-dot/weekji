@@ -14,6 +14,27 @@ namespace ChineseWeeklyPlanner
         }
         internal static void Run(string root)
         {
+            // Exercise the real Windows shortcut API in an isolated directory.
+            var startup=Path.Combine(root,"test-startup");
+            var exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"WeekJi.exe");
+            var login=new LoginStart(startup,root,exe);
+            login.FirstLaunch(false);
+            Assert(!login.IsEnabled && !Directory.Exists(startup),"no auto-start from temp");
+            login.FirstLaunch(true);
+            Assert(login.IsEnabled && File.Exists(Path.Combine(startup,"week记.lnk")),"first launch");
+            login=new LoginStart(startup,root,exe);
+            login.FirstLaunch(true);
+            Assert(login.IsEnabled,"read login shortcut");
+            login.Set(false);
+            login=new LoginStart(startup,root,exe);
+            login.FirstLaunch(true);
+            Assert(!login.IsEnabled && !File.Exists(Path.Combine(startup,"week记.lnk")),"remember disabled");
+            login.Set(true);
+            Assert(login.IsEnabled && Program.ReadText(Path.Combine(root,"startup.ini"))=="on","re-enable login");
+            login.Set(false);
+            using(var dialog=new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("WeekJi test"){WindowStyle=0})){
+                Assert(DesktopEnvironmentMonitor.IsOurWindow(dialog.Handle) && !DesktopEnvironmentMonitor.IsOurWindow(IntPtr.Zero),"identify own dialog");
+            }
             var today=new DateTime(2026,12,18);
             var batch=LocalRules.Parse("帮我记一下明天下午三点面试，周五晚上七点聚餐；下周一上午交作业；买洗衣液",today);
             Assert(batch.Count==4,"batch");

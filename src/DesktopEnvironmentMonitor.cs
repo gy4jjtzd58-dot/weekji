@@ -304,10 +304,18 @@ namespace ChineseWeeklyPlanner
                     IntPtr.Zero, callback, process, 0, WinEventOutOfContextSkipOwnProcess);
         }
 
+        internal static bool IsOurWindow(IntPtr window)
+        {
+            if(window==IntPtr.Zero)return false;
+            uint process;
+            GetWindowThreadProcessId(window,out process);
+            return process==ownProcess;
+        }
+
         private static bool IsDesktopForegroundWindow(IntPtr window)
         {
             if (window == IntPtr.Zero) return false;
-            if (GetProp(window, DesktopComponentProperty) != IntPtr.Zero) return true;
+            if (IsOurWindow(window) || GetProp(window, DesktopComponentProperty) != IntPtr.Zero) return true;
             string name = WindowClass(window);
             return window == GetDesktopWindow() || window == GetShellWindow() ||
                 name == "Progman" || name == "WorkerW" || name == "Shell_Desktop" ||

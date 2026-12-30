@@ -411,6 +411,8 @@ namespace ChineseWeeklyPlanner
                 ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Width=width,SizeToContent=SizeToContent.Height,
                 FontFamily=FontFamily,FontSize=14,Foreground=Ink,Background=Gradient(Color.FromRgb(250,253,255),Color.FromRgb(233,243,247))};
             window.KeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Escape && !e.Handled) window.Close();};
+            window.Activated+=delegate{desktopHost.DialogChanged();};
+            window.Closed+=delegate{desktopHost.DialogChanged();};
             window.Loaded+=delegate{ window.Activate(); };
             return window;
         }

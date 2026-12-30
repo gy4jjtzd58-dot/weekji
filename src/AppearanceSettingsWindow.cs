@@ -20,6 +20,7 @@ namespace ChineseWeeklyPlanner
         private readonly Border statusBorder;
         private bool refreshing;
         private bool committed;
+        private readonly CheckBox startup;
 
         private sealed class ProfileControls
         {
@@ -51,7 +52,7 @@ namespace ChineseWeeklyPlanner
             MaxWidth = Math.Max(320, SystemParameters.WorkArea.Width - 32);
             MaxHeight = Math.Max(240, SystemParameters.WorkArea.Height - 32);
             Width = Math.Min(504, MaxWidth);
-            Height = Math.Min(628, MaxHeight);
+            Height = Math.Min(666, MaxHeight);
             MinWidth = Math.Min(460, MaxWidth);
             MinHeight = Math.Min(620, MaxHeight);
             ResizeMode = ResizeMode.CanMinimize;
@@ -84,7 +85,17 @@ namespace ChineseWeeklyPlanner
             DockPanel.SetDock(update,Dock.Right);
             heading.Children.Insert(1,update);
             Updates.Bind(update,this);
-            layout.Children.Add(heading);
+            var top=new StackPanel();
+            top.Children.Add(heading);
+            startup=new CheckBox{Content="开机自动启动", IsChecked=LoginStart.Enabled, Foreground=Glass.Text,
+                Template=GlassWeekWindow.SwitchSkin(), VerticalAlignment=VerticalAlignment.Center,FontSize=13,
+                ToolTip="保存后生效。登录当前 Windows 账户时打开 Week记。"};
+            AutomationProperties.SetName(startup,"开机自动启动");
+            var login=new DockPanel{LastChildFill=true,Margin=new Thickness(2,0,2,16)};
+            var about=new TextBlock{Text="登录 Windows 后生效",Foreground=Glass.Soft,VerticalAlignment=VerticalAlignment.Center,FontSize=11};
+            DockPanel.SetDock(about,Dock.Right);login.Children.Add(about);login.Children.Add(startup);
+            top.Children.Add(login);
+            layout.Children.Add(top);
             var tabs = new TabControl {Template=Glass.Tabs,Foreground=Glass.Text};
             AutomationProperties.SetName(tabs, "调整对象");
             Grid.SetRow(tabs, 1);
@@ -141,6 +152,7 @@ namespace ChineseWeeklyPlanner
             footer.Children.Add(accept);
 
             KeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Escape)Close();};
+            if(LoginStart.Error!=null)ShowStatus("开机启动暂不可用，其他功能不受影响。");
             Closing += OnClosing;
             RefreshPanels();
         }
@@ -294,6 +306,8 @@ namespace ChineseWeeklyPlanner
             try
             {
                 working.Normalize();
+                bool start=startup.IsChecked==true;
+                if(start!=LoginStart.Enabled)LoginStart.Save(start);
                 save(working.Clone());
                 committed = true;
                 Close();

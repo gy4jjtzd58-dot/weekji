@@ -20,6 +20,7 @@ namespace ChineseWeeklyPlanner
         private readonly TextBlock historyHint = new TextBlock { Text="待办事项删除后归档于此", TextAlignment=TextAlignment.Center,
             HorizontalAlignment=HorizontalAlignment.Center, VerticalAlignment=VerticalAlignment.Center,
             Opacity=.74, FontSize=13, TextWrapping=TextWrapping.Wrap, IsHitTestVisible=false };
+        private NoteDocument archivedNotes=NoteDocument.Read("");
         private Grid editorLayer;
         private Button saveNotes;
         private bool inHistory;
@@ -105,6 +106,11 @@ namespace ChineseWeeklyPlanner
         private void SetUpHistory()
         {
             DesktopStyle.Scroll(historyView);
+            historyView.Margin=new Thickness(20,0,0,0);
+            historyView.SizeChanged+=delegate{ QueueDecorations(); };
+            historyView.IsVisibleChanged+=delegate{ QueueDecorations(); };
+            historyView.AddHandler(ScrollViewer.ScrollChangedEvent,new ScrollChangedEventHandler(delegate{ QueueDecorations(); }));
+            Panel.SetZIndex(decorations,1);
             AutomationProperties.SetName(historyView,"已归档的待办");
             historyView.Visibility=historyHint.Visibility=Visibility.Collapsed;
             editorLayer.Children.Add(historyView);
@@ -137,13 +143,16 @@ namespace ChineseWeeklyPlanner
             historyButton.ToolTip=inHistory?"返回随心记":"历史记录";
             AutomationProperties.SetName(historyButton,(string)historyButton.ToolTip);
             historyButton.Background=inHistory?Brush(95,46,190,165):Brush(18,255,255,255);
-            body.Visibility=decorations.Visibility=inHistory?Visibility.Collapsed:Visibility.Visible;
+            decorations.Children.Clear();
+            body.Visibility=inHistory?Visibility.Collapsed:Visibility.Visible;
             historyView.Visibility=inHistory?Visibility.Visible:Visibility.Collapsed;
             historyHint.Visibility=inHistory && history.Length==0?Visibility.Visible:Visibility.Collapsed;
             if(inHistory)
             {
                 placeholder.Visibility=Visibility.Collapsed;
-                historyView.Text=history.TrimEnd('\r','\n');
+                archivedNotes=NoteDocument.Read(history.TrimEnd('\r','\n'));
+                historyView.Text=archivedNotes.Text;
+                QueueDecorations();
                 historyView.ScrollToEnd();
                 SetStatus("已归档 "+history.Count(c=>c=='\n')+" 项",55,145,120,null);
             }

@@ -196,6 +196,7 @@ namespace ChineseWeeklyPlanner
             endpoint.AddHook(EndpointMessage);
             sessionNotifications = WTSRegisterSessionNotification(endpoint.Handle, 0); // This session only.
             activeSession = this;
+            LoginStart.Initialize(dataRoot);
             CreateTrayIcon();
             DesktopEnvironmentMonitor.Changed += OnEnvironmentChanged;
             DesktopEnvironmentMonitor.Acquire(Dispatcher);
@@ -537,6 +538,16 @@ namespace ChineseWeeklyPlanner
             ApplyAppearance(settings);
         }
 
+        private void TrackAppearance(Window dialog)
+        {
+            EventHandler refresh=delegate{
+                if(weekWindow!=null && !exiting)weekWindow.DesktopHost.DialogChanged();
+            };
+            dialog.Activated+=refresh;
+            dialog.Deactivated+=refresh;
+            dialog.Closed+=refresh;
+        }
+
         private void ShowAppearance()
         {
             if (exiting || disposed) return;
@@ -546,6 +557,7 @@ namespace ChineseWeeklyPlanner
             {
                 AppearanceSettingsWindow created = new AppearanceSettingsWindow(appearance.Clone(), ApplyAppearance, SaveAppearance);
                 created.Icon = AppBrand.WindowIcon;
+                TrackAppearance(created);
                 created.Closed += delegate
                 {
                     if (Object.ReferenceEquals(appearanceWindow, created)) appearanceWindow = null;
@@ -668,6 +680,7 @@ namespace ChineseWeeklyPlanner
                         appearanceWindow = new AppearanceSettingsWindow(appearance.Clone(), ApplyAppearance, SaveAppearance);
                         appearanceWindow.Icon = AppBrand.WindowIcon;
                         AppearanceSettingsWindow created = appearanceWindow;
+                        TrackAppearance(created);
                         created.Closed += delegate { if (Object.ReferenceEquals(appearanceWindow, created)) appearanceWindow = null; if (Object.ReferenceEquals(MainWindow, created)) MainWindow = null; ShutdownIfEmpty(); };
                     }
                     bool activation = appearanceWindow.ShowActivated;
