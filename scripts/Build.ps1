@@ -32,7 +32,9 @@ try {
     if (Test-Path -LiteralPath $testOutput) { Remove-Item -LiteralPath $testOutput -Force }
 }
 Copy-Item -LiteralPath (Join-Path $projectRoot 'scripts\InstallShortcuts.ps1') -Destination (Join-Path $outputRoot 'InstallShortcuts.ps1') -Force
-Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $outputRoot 'README.md') -Force
+foreach ($document in @('README.md', 'README_EN.md', 'LICENSE')) {
+    Copy-Item -LiteralPath (Join-Path $projectRoot $document) -Destination $outputRoot -Force
+}
 $images = Join-Path $outputRoot 'assets'
 New-Item -ItemType Directory -Path $images -Force | Out-Null
 foreach ($image in @('desktop.png', 'new-task.png')) {

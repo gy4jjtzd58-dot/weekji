@@ -2,7 +2,7 @@
 
 **A notepad you never have to remember to open.**
 
-[简体中文](README.md) · English
+[简体中文](README.md) · English · [MIT License](LICENSE)
 
 WeekJi is a transparent weekly planner that lives on your Windows desktop. Plan your week on the left and jot down ideas on the right. It stays behind your other windows, so your plans are there whenever you return to the desktop.
 
@@ -99,7 +99,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 .\dist\WeekJi\App\WeekJi.exe --week
 ```
 
-For a release, update the assembly version and both READMEs, then run `.\scripts\Package.ps1 -Notes "Release notes"`. Commit the portable archive and `downloads/stable.txt` to main together. The package contains only the app, instructions, shortcut scripts and images.
+For a release, update the assembly version and both READMEs, then run `.\scripts\Package.ps1 -Notes "Release notes"`. Commit the portable archive and `downloads/stable.txt` to main together. The package contains only the app, both READMEs, the MIT license, shortcut scripts and images.
 
 </details>
 

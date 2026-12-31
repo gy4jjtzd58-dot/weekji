@@ -2,7 +2,7 @@
 
 **一个不用记得打开的备忘录。**
 
-简体中文 · [English](README_EN.md)
+简体中文 · [English](README_EN.md) · [MIT 许可证](LICENSE)
 
 Week记 是一款常驻 Windows 桌面的透明周计划。左边排日程，右边随手记。平时它留在其他窗口后面，回到桌面就能看到今天的安排。
 
@@ -95,7 +95,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 .\dist\WeekJi\App\WeekJi.exe --week
 ```
 
-发布新版时，先修改程序集版本和本文中的版本号，再运行 `.\scripts\Package.ps1 -Notes "本次更新说明"`。请将生成的便携包与 `downloads/stable.txt` 在同一次提交中发布到 main。打包脚本只包含程序、说明、快捷方式脚本及配图。
+发布新版时，先修改程序集版本和本文中的版本号，再运行 `.\scripts\Package.ps1 -Notes "本次更新说明"`。请将生成的便携包与 `downloads/stable.txt` 在同一次提交中发布到 main。打包脚本只包含程序、中英文说明、MIT 许可证、快捷方式脚本及配图。
 
 </details>
 

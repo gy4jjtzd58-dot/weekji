@@ -14,7 +14,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 # Only ship this allowlist. Data, backups and updater scratch files stay on the PC.
 $bundle = [IO.Compression.ZipFile]::Open($temp,[IO.Compression.ZipArchiveMode]::Create)
 try {
-    foreach ($rel in @('App/WeekJi.exe','README.md','InstallShortcuts.ps1','assets/desktop.png','assets/new-task.png')) {
+    foreach ($rel in @('App/WeekJi.exe','README.md','README_EN.md','LICENSE','InstallShortcuts.ps1','assets/desktop.png','assets/new-task.png')) {
         $file = Join-Path (Join-Path $root 'dist\WeekJi') $rel
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($bundle,$file,("WeekJi/"+$rel))
     }
