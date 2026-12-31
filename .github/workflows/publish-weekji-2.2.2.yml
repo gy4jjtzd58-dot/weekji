@@ -1,0 +1,88 @@
+name: Test live upgrade and publish v2.2.2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-weekji-2.2.2.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'gy4jjtzd58-dot/weekji' && github.event.before == 'da369c9e4af8963286314b04e13d62ccfe908416'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: da369c9e4af8963286314b04e13d62ccfe908416
+          persist-credentials: false
+      - name: Test production downloads using the released 2.2.1 updater
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $old='downloads/WeekJi-Offline-2.2.1-Windows.zip'
+          if ((Get-FileHash $old).Hash -ne '99B7DC45509096E6623D1B66DF07602DB05A3D70C84EAAEB2A39BEE6CA412D32') {throw 'Unexpected old release'}
+          $pkg=[IO.Compression.ZipFile]::OpenRead((Resolve-Path $old).Path)
+          $exe=Join-Path $env:RUNNER_TEMP 'WeekJi.exe'
+          try {[IO.Compression.ZipFileExtensions]::ExtractToFile($pkg.GetEntry('WeekJi/App/WeekJi.exe'),$exe)} finally {$pkg.Dispose()}
+          $asm=[Reflection.Assembly]::LoadFrom($exe)
+          $flags=[Reflection.BindingFlags]'Static,NonPublic'
+          $fields=[Reflection.BindingFlags]'Instance,NonPublic'
+          $updates=$asm.GetType('ChineseWeeklyPlanner.Updates',$true)
+          $release=$asm.GetType('ChineseWeeklyPlanner.ReleaseInfo',$true)
+          $current=$updates.GetField('Current',$flags).GetValue($null)
+          $download=$updates.GetMethod('Download',$flags)
+          for ($i=0; $i -lt 6; $i++) {
+            $bytes=$download.Invoke($null,@('stable.txt',8192))
+            $info=$release.GetMethod('Parse',$flags).Invoke($null,@([Text.Encoding]::UTF8.GetString($bytes)))
+            $version=$release.GetField('Version',$fields).GetValue($info)
+            if ($version.ToString() -eq '2.2.2') {break}
+            Start-Sleep -Seconds 10
+          }
+          if ($version.ToString() -ne '2.2.2' -or $version -le $current) {throw "Updater sees $version"}
+          Write-Output "PASS live update check $current -> $version"
+          $zip=$download.Invoke($null,@("WeekJi-Offline-$version-Windows.zip",33554432))
+          $params=[object[]]::new(3)
+          $params[0]=$zip
+          $params[1]=$info
+          $params[2]="$env:RUNNER_TEMP\new-weekji.exe"
+          $updates.GetMethod('Extract',$flags).Invoke($null,$params)
+          if ($release.GetField('Digest',$fields).GetValue($info) -ne '55A4080EF7C63E395AF3E18B1F6B874B769A189E0D5EFCDADFE1E1986FFC14FE') {throw 'Wrong digest'}
+          Write-Output 'PASS live package download, integrity and executable version checked by 2.2.1'
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: da369c9e4af8963286314b04e13d62ccfe908416
+          persist-credentials: false
+      - name: Publish the tested Windows ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file=WeekJi-Offline-2.2.2-Windows.zip
+          cp "downloads/$file" "$file"
+          echo '55A4080EF7C63E395AF3E18B1F6B874B769A189E0D5EFCDADFE1E1986FFC14FE  WeekJi-Offline-2.2.2-Windows.zip' | sha256sum --check
+          cat > release.md <<'END_NOTES'
+          ### V2.2.2 · 速记支持批量排期
+
+          - **一次输入多件事。** 「明天上午开会，下午打游戏」会排在同一天。「明天上午组会、论文、洗衣服」会创建 3 项上午任务。
+          - **多个日期和重复期限。** 「下周一三五组会」只安排下周。「每周一三五上午组会，三周」会生成 9 项，也可以输入「从明天开始连续七天上午背单词」。
+          - **间隔与相对时间。** 「每隔两天」会空出两天，例如从 1 号开始，之后是 4、7、10 号。「半小时后拿外卖」能自动换算到具体时间，跨午夜也会调整日期。
+          - **批量预览。** 确认前可以修改或移除单项。只输入「每周一三五，三周」时，预览里补一次名称就够了。保存后每项都能单独勾选、改期或删除。
+
+          重复任务未指定开始日期时从今天起算，未指定期限时默认安排一个月。速记继续在本机离线识别。
+
+          ### 安装与更新
+
+          V2.2.0 或 V2.2.1 用户可以右键托盘图标，选择「检查更新」→「立即更新」。首次安装请下载 **WeekJi-Offline-2.2.2-Windows.zip**，完整解压并运行 `WeekJi\App\WeekJi.exe`。V2.1.0 及更早版本请先退出程序，备份并保留 `Data`，只替换 `App` 文件夹。
+
+          SHA-256 `55A4080EF7C63E395AF3E18B1F6B874B769A189E0D5EFCDADFE1E1986FFC14FE`
+          END_NOTES
+          gh release create v2.2.2 "$file" --target "da369c9e4af8963286314b04e13d62ccfe908416" --title "Week记 v2.2.2" --notes-file release.md --latest
