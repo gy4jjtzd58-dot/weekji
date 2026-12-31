@@ -97,7 +97,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 
 </details>
 
-## <summary>更新日志</summary>
+## <details>
+<summary><strong>更新日志</strong></summary>
 
 ### v1.0.0 · Week记 上线  2026 年 10 月 19 日
 把一周的安排和随手记下的想法放在同一个透明桌面窗口里。按 `Win + D` 回到桌面就能看到待办，按 `Ctrl + D` 随时隐藏或恢复。内容自动保存在本机，离线也能用。
@@ -131,3 +132,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 - **重复期限可以自己定。** 支持连续多天、每周多选、日期范围和间隔执行。未指定期限时默认排一个月。
 - **识别相对时间。** 支持「半小时后」「两个小时后」等表达，自动计算日期和时间。
 - **整批预览。** 在同一张清单里核对、修改或移除任务，再确认添加。
+
+</details>
