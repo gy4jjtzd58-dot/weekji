@@ -145,7 +145,7 @@ namespace ChineseWeeklyPlanner
             line.Children.Add(mark);
             entry=new TextBox { BorderThickness=new Thickness(0),Background=Brushes.Transparent,Foreground=Ink,
                 VerticalContentAlignment=VerticalAlignment.Center,FontSize=14,MaxLength=1500,
-                ToolTip="按今天计算日期，用分号分隔多项。未写日期的事项进入待办。Ctrl + K 聚焦，Enter 添加。" };
+                ToolTip="按今天计算日期，逗号或顿号可沿用前一项时间，分号另起一组。未写日期的事项进入待办。Ctrl + K 聚焦，Enter 添加。" };
             Grid.SetColumn(entry,1);
             AutomationProperties.SetName(entry,"离线速记");
             line.Children.Add(entry);
@@ -184,12 +184,12 @@ namespace ChineseWeeklyPlanner
         }
         private void UpdatePreview()
         {
-            var items=LocalRules.Parse(entry.Text,DateTime.Today);
+            var items=LocalRules.Parse(entry.Text,DateTime.Now);
             bool check=items.Count>1 || items.Any(i=>i.Warning!="");
             submit.Content=check?"核对  ↵":"添加  ↵";
             if(book.Error!=null) Status("任务只读 · 点击清单查看原因",true);
             else if(items.Count==0) Status("本地识别  ·  Ctrl + K");
-            else if(items.Count>1) Status("识别到 "+items.Count+" 项，按回车逐项核对");
+            else if(items.Count>1) Status("识别到 "+items.Count+" 项，按回车预览");
             else Status(check?items[0].Warning:items[0].When,check);
         }
         private bool entryUsed;
@@ -197,15 +197,12 @@ namespace ChineseWeeklyPlanner
 
         private void SubmitEntry(bool review)
         {
-            var items=LocalRules.Parse(entry.Text,DateTime.Today);
+            var items=LocalRules.Parse(entry.Text,DateTime.Now);
             if(items.Count==0) {entry.Focus();return;}
-            if(items.Count>20) {Status("每次最多添加 20 项，请分批输入",true);return;}
-            for(int j=0;j<items.Count;j++){
-                var item=items[j];
-                if(review || items.Count>1 || item.Warning!=""){
-                    string caption=items.Count==1?"确认任务":"核对任务  "+(j+1)+" / "+items.Count;
-                    if(!EditForm(this,item,caption,j+1<items.Count?"下一项":"确认添加")) return;
-                }
+            if(items.Count>1){
+                if(!ReviewBatch(items))return;
+            }else if(review || items[0].Warning!=""){
+                if(!EditForm(this,items[0],"确认任务","确认添加"))return;
             }
             if(!SaveItems(this,items,null)) return;
             if(!entryUsed)
@@ -222,6 +219,105 @@ namespace ChineseWeeklyPlanner
             Status(items.Count==1?"已添加"+(items[0].Repeat>0?" "+items[0].Count+" 次":"")+"  ·  "+items[0].When:"已添加 "+items.Count+" 项  ·  清单中查看");
             entry.Focus();
         }
+        private bool ReviewBatch(List<PlanItem> items)
+        {
+            var dlg=Sheet(this,"确认速记",Math.Min(550,SystemParameters.WorkArea.Width-24));
+            var body=TaskSurface(dlg,"确认速记");
+            var summary=LabelText("",13,Glass.Soft);
+            summary.Margin=new Thickness(1,0,0,12);
+            body.Children.Add(summary);
+            var sharedName=new TextBox{Template=EditorTemplate,Foreground=Glass.Text,Height=40,CaretBrush=Glass.Mint,
+                Tag="输入这组任务的名称",Margin=new Thickness(0,0,0,10),MaxLength=1500,Visibility=Visibility.Collapsed};
+            AutomationProperties.SetName(sharedName,"这组任务的名称");
+            body.Children.Add(sharedName);
+            var rows=new StackPanel();
+            var scroll=new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
+                MaxHeight=Math.Max(100,Math.Min(414,SystemParameters.WorkArea.Height-286))};
+            DesktopStyle.Scroll(scroll);
+            body.Children.Add(scroll);
+            var footer=new DockPanel{LastChildFill=false,Margin=new Thickness(0,17,0,0)};
+            body.Children.Add(footer);
+            var accept=Glass.Button("确认添加",true);
+            accept.MinWidth=110;
+            accept.IsDefault=true;
+            Func<PlanItem,bool> missing=x=>x.Title=="" && x.Warning=="请填写任务名称";
+            Action enable=delegate{
+                accept.IsEnabled=items.Count>0 && items.All(x=>x.Warning=="" || (missing(x) && !String.IsNullOrWhiteSpace(sharedName.Text)));
+            };
+            sharedName.TextChanged+=delegate{enable();};
+            accept.Click+=delegate{
+                foreach(var item in items.Where(missing)){
+                    item.Title=sharedName.Text.Trim();
+                    item.Warning="";
+                }
+                dlg.DialogResult=true;
+            };
+            DockPanel.SetDock(accept,Dock.Right);
+            footer.Children.Add(accept);
+            var cancel=Glass.Button("取消",false);
+            cancel.Background=Brushes.Transparent;
+            cancel.Margin=new Thickness(0,0,10,0);
+            cancel.Click+=delegate{dlg.Close();};
+            DockPanel.SetDock(cancel,Dock.Right);
+            footer.Children.Add(cancel);
+            Action render=null;
+            render=delegate{
+                rows.Children.Clear();
+                int blanks=items.Count(missing);
+                int warnings=items.Count(i=>i.Warning!="")-blanks;
+                sharedName.Visibility=blanks>0 ? Visibility.Visible : Visibility.Collapsed;
+                enable();
+                accept.Content="添加 "+items.Count+" 项";
+                summary.Text=warnings>0 ? warnings+" 项需要核对，点击「修改」后再添加" :
+                    blanks>0 ? "填写一次名称，应用到 "+blanks+" 项未命名任务" :
+                    items.Count==0 ? "未选择任务，请取消后重新输入" : "共 "+items.Count+" 项，添加后可以分别勾选、改期或删除";
+                summary.Foreground=warnings>0?Glass.Error:Glass.Soft;
+                foreach(var task in items){
+                    var row=new DockPanel();
+                    var omit=Glass.Button("×",false);
+                    omit.Width=omit.Height=28;omit.MinWidth=0;omit.FontSize=16;
+                    omit.Padding=new Thickness(0);omit.Margin=new Thickness(7,0,0,0);
+                    omit.ToolTip="从本次添加中移除";
+                    AutomationProperties.SetName(omit,"移除 "+task.Title);
+                    omit.Click+=delegate{items.Remove(task);render();};
+                    DockPanel.SetDock(omit,Dock.Right);
+                    row.Children.Add(omit);
+                    var edit=Glass.Button("修改",false);
+                    edit.MinWidth=52;edit.Height=28;edit.Padding=new Thickness(8,0,8,0);
+                    edit.Foreground=Glass.Mint;edit.FontSize=12;
+                    edit.Click+=delegate{
+                        var copy=task.Copy();
+                        if(!EditForm(dlg,copy,"修改速记任务","确定"))return;
+                        List<PlanItem> changes;
+                        try { changes=Schedule.Expand(copy); }
+                        catch(Exception ex){MessageBox.Show(dlg,ex.Message,"无法生成任务");return;}
+                        if(items.Count+changes.Count-1>LocalRules.BatchLimit){
+                            MessageBox.Show(dlg,"任务过多，请缩短期限或分批添加。","确认速记");return;
+                        }
+                        int at=items.IndexOf(task);
+                        items.RemoveAt(at);items.InsertRange(at,changes);
+                        render();
+                    };
+                    DockPanel.SetDock(edit,Dock.Right);
+                    row.Children.Add(edit);
+                    var labels=new StackPanel{Margin=new Thickness(0,0,10,0)};
+                    var title=LabelText(task.Title==""?"待填写任务名称":task.Title,14,Glass.Text);
+                    title.ToolTip=task.Title;
+                    labels.Children.Add(title);
+                    var when=LabelText(task.When,12,Glass.Soft);
+                    when.Margin=new Thickness(0,4,0,0);
+                    labels.Children.Add(when);
+                    if(task.Warning!="" && !missing(task))labels.Children.Add(LabelText(task.Warning,12,Glass.Error));
+                    row.Children.Add(labels);
+                    rows.Children.Add(new Border{Child=row,CornerRadius=new CornerRadius(12),Background=Glass.Tint,
+                        Padding=new Thickness(14,9,12,9),Margin=new Thickness(0,0,5,6)});
+                }
+            };
+            render();
+            return dlg.ShowDialog()==true;
+        }
+
         private void Jump(DateTime day)
         {
             weekOffset=(GlassWeekWindow.GetMonday(day,0)-GlassWeekWindow.GetMonday(DateTime.Today,0)).Days/7;

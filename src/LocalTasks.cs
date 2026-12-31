@@ -105,7 +105,7 @@ namespace ChineseWeeklyPlanner
         }
     }
 
-    internal static class LocalRules
+    internal static partial class LocalRules
     {
         internal static readonly string[] Slots={"上午","下午","晚上","不指定时段"};
         internal static int Period(int h) { return h<12 ? 0 : h<18 ? 1 : 2; }
@@ -174,46 +174,16 @@ namespace ChineseWeeklyPlanner
             int calendarMonth=d[d.Length-2];
             return new DateTime(d.Length==3?d[0]:YearForMonth(calendarMonth,today,false),calendarMonth,d[d.Length-1]);
         }
-        internal static List<PlanItem> Parse(string input,DateTime today)
-        {
-            var parts=Regex.Split(input.Trim(),@"[；;\r\n]+|[，,、]\s*(?=(?:然后|再)?(?:每天|每日|每周|每月|每个工作日|工作日|"+Dates+"))");
-            return parts.Where(p=>!String.IsNullOrWhiteSpace(p)).Select(p=>One(p.Trim(),today.Date)).ToList();
-        }
         static PlanItem One(string raw,DateTime today)
         {
             var i=new PlanItem { Title=raw };
             string s=Regex.Replace(raw,@"^(?:帮我)?(?:记一下|添加|提醒我|安排一下|然后|再(?="+Dates+@"))\s*","");
-            var repeat=Regex.Match(s,@"^(每天|每日|每个工作日|每工作日|工作日|每(?:个)?(?:周|星期|礼拜)(?<dow>[一二三四五六日天1-7])|每月(?<n>"+DayNumber+@")[日号])");
-            if(repeat.Success){
-                i.Day=today;
-                if(repeat.Groups["dow"].Success){
-                    i.Repeat=3;
-                    i.Day=Resolve("周"+repeat.Groups["dow"].Value,today);
-                    if(i.Day<today)i.Day=i.Day.Value.AddDays(7);
-                }else if(repeat.Groups["n"].Success){
-                    int n=Number(repeat.Groups["n"].Value);
-                    if(n<1||n>31){i.Warning="日期无效，请重新选择";return i;}
-                    i.Repeat=4;
-                    var start=new DateTime(today.Year,today.Month,1);
-                    while(DateTime.DaysInMonth(start.Year,start.Month)<n || start.AddDays(n-1)<today)start=start.AddMonths(1);
-                    i.Day=start.AddDays(n-1);
-                }else if(repeat.Value.Contains("工作")){
-                    i.Repeat=2;
-                    while(!Schedule.Weekday(i.Day.Value))i.Day=i.Day.Value.AddDays(1);
-                }else i.Repeat=1;
-                s=s.Substring(repeat.Length).TrimStart();
-                var count=Regex.Match(s,@"(?:[，, ]*(?:共|连续|重复)(?<n>"+Num+@")次)$");
-                if(count.Success){
-                    i.Count=Number(count.Groups["n"].Value);
-                    s=s.Substring(0,count.Index).TrimEnd();
-                }
-            }
             if (Regex.IsMatch(s,@"^(删除|取消|改到|推迟|每|查询|把.+改到)")) {
                 i.Warning="仅支持新增，请确认内容"; return i;
             }
             // A bare weekday in an upcoming plan means its next occurrence. Explicit 本周 remains literal.
             Match date=DatePrefix.Match(s);
-            if (date.Success && i.Repeat==0) {
+            if (date.Success) {
                 try { i.Day=Resolve(date.Value,today);
                     if(i.Day<today && Regex.IsMatch(date.Value,@"^(周|星期|礼拜)"))i.Day=i.Day.Value.AddDays(7);
                 }
@@ -236,7 +206,7 @@ namespace ChineseWeeklyPlanner
                 }
                 if (i.Day<today && !choice.Success) i.Warning="日期已过，请确认";
             }
-            else if (i.Repeat==0 && Regex.IsMatch(s,@"^(周|星期|下周|过几天|下个月|下星期|下礼拜|本周|本月|这个月|下月|这月)|"+Dates)) {
+            else if (Regex.IsMatch(s,@"^(周|星期|下周|过几天|下个月|下星期|下礼拜|本周|本月|这个月|下月|这月)|"+Dates)) {
                 i.Warning="日期不明确，请手动选择"; return i;
             }
             if(i.Day.HasValue && Regex.IsMatch(s,@"^(之前|以前|前(?!往|台|端|期|进)|截止)")){
@@ -292,7 +262,6 @@ namespace ChineseWeeklyPlanner
                 i.Warning="请分开输入多段安排"; return i;
             }
             i.Title=s.TrimStart(' ','，',',','：',':');
-            if(i.Repeat>0 && i.Warning=="")i.Warning=Schedule.Labels[i.Repeat]+" · 共 "+i.Count+" 次，请核对";
             if (i.Title=="") i.Warning="请填写任务名称";
             return i;
         }

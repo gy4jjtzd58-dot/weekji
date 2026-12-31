@@ -12,6 +12,83 @@ namespace ChineseWeeklyPlanner
             if(!ok)throw new Exception("Task test failed: "+test);
             checks++;
         }
+        private static void TestQuickEntry(string root)
+        {
+            var now=new DateTime(2027,1,1,23,45,0);
+            var today=now.Date;
+            Func<string,System.Collections.Generic.List<PlanItem>> parse=text=>LocalRules.Parse(text,now);
+            Action<string,string,int,string> verify=(text,days,slot,title)=>{
+                var items=parse(text);
+                var actual=String.Join(",",items.Select(i=>i.Day.HasValue?i.Day.Value.Day.ToString():"-"));
+                Assert(actual==days && items.All(i=>i.Warning=="" && i.Slot==slot && i.Title==title && i.Day.Value.Month==1 && i.Repeat==0),text+" -> "+actual+" "+items[0].Title+" "+items[0].Warning);
+                Assert(items.Select(i=>i.Id).Distinct().Count()==items.Count,text+" IDs");
+                foreach(var item in items)item.Check();
+            };
+            verify("连续三周每周五下午开组会","1,8,15",1,"开组会");
+            verify("连续三天下午开组会","1,2,3",1,"开组会");
+            verify("每周一到周三下午开组会","4,5,6,11,12,13,18,19,20,25,26,27",1,"开组会");
+            verify("1号到5号每天早上背单词","1,2,3,4,5",0,"背单词");
+            var pair=parse("明天上午开会，下午打游戏");
+            Assert(pair.Count==2 && pair.All(i=>i.Day==today.AddDays(1) && i.Warning=="") && pair[0].Title=="开会" && pair[1].Title=="打游戏" && pair[0].Slot==0 && pair[1].Slot==1,"inherit date");
+            var mix=parse("周二周四下午上课，周五上午组会");
+            Assert(mix.Count==3 && mix.Take(2).All(i=>i.Title=="上课" && i.Slot==1) && mix[0].Day==today.AddDays(4) && mix[1].Day==today.AddDays(6) && mix[2].Day==today && mix[2].Slot==0 && mix[2].Title=="组会","two weekdays and another task");
+            var three=parse("周一上午开会，周三上午面试，周五下午组会");
+            Assert(three.Count==3 && three[0].Day==today.AddDays(3) && three[1].Day==today.AddDays(5) && three[2].Day==today &&
+                String.Join(",",three.Select(i=>i.Title))=="开会,面试,组会" && three[2].Slot==1,"three independent days");
+            var list=parse("明天上午组会、论文、洗衣服");
+            Assert(list.Count==3 && list.All(i=>i.Day==today.AddDays(1) && i.Slot==0 && i.Warning=="") && String.Join(",",list.Select(i=>i.Title))=="组会,论文,洗衣服","inherit date and slot");
+            verify("明天后台晚上跑步","2,3",2,"跑步");
+            verify("明天后天晚上跑步","2,3",2,"跑步");
+            Assert(parse("明天后台开发").Single().Title=="后台开发","keep normal title");
+            verify("每周二下午两点到四点组会","5,12,19,26",1,"组会");
+            Assert(parse("每周二下午两点到四点组会").All(i=>i.Clock=="14:00" && i.End=="16:00"),"range every week");
+            verify("从明天开始连续七天上午背单词","2,3,4,5,6,7,8",0,"背单词");
+            verify("从今天开始，每隔两天的上午跑步","1,4,7,10,13,16,19,22,25,28,31",0,"跑步");
+            verify("每周一三五上午组会","1,4,6,8,11,13,15,18,20,22,25,27,29",0,"组会");
+            verify("下周一三五组会","4,6,8",3,"组会");
+            var hours=parse("两个小时后拿快递").Single();
+            Assert(hours.Title=="拿快递" && hours.Day==today.AddDays(1) && hours.Slot==0 && hours.Clock=="01:45","two hours later");
+            var half=parse("半小时后拿外卖").Single();
+            Assert(half.Title=="拿外卖" && half.Day==today.AddDays(1) && half.Clock=="00:15","half an hour later");
+            verify("从后天开始连续3天跑步","3,4,5",3,"跑步");
+            verify("每隔一天上午跑步，七天","1,3,5,7",0,"跑步");
+            verify("每周一三五上午组会，三周","1,4,6,8,11,13,15,18,20",0,"组会");
+            verify("每周一三五，三周上午组会","1,4,6,8,11,13,15,18,20",0,"组会");
+            verify("每周一三五上午组会，直到1月11号","1,4,6,8,11",0,"组会");
+            verify("下周一到周五上午背单词","4,5,6,7,8",0,"背单词");
+            verify("每周一、三、五上午组会，共2周","1,4,6,8,11,13",0,"组会");
+            Assert(parse("一个半小时后取快递").Single().Clock=="01:15" && parse("30分钟后取快递").Single().Clock=="00:15","number formats");
+            verify("1月3号、5号、7号晚上健身","3,5,7",2,"健身");
+            verify("明天和后天下午上课","2,3",1,"上课");
+            verify("今天明天后天每天晚上健身","1,2,3",2,"健身");
+            var unnamed=parse("每周一三五，三周");
+            Assert(unnamed.Count==9 && unnamed.All(x=>x.Title=="" && x.Warning=="请填写任务名称"),"one shared name");
+            verify("每周一三五，三周，上午组会","1,4,6,8,11,13,15,18,20",0,"组会");
+            verify("下周一到周五每天上午背单词","4,5,6,7,8",0,"背单词");
+            verify("一月一日到一月五日每天上午背单词","1,2,3,4,5",0,"背单词");
+            verify("从下周一开始连续三天上午开会","4,5,6",0,"开会");
+            verify("连续3周 每周5 下午开组会","1,8,15",1,"开组会");
+            verify("每周135上午组会 2周","1,4,6,8,11,13",0,"组会");
+            var times=parse("明天下午两点开会，四点面试；晚上打游戏");
+            Assert(times.Count==3 && times.All(x=>x.Day==today.AddDays(1) && x.Warning=="") && times[1].Clock=="16:00" && times[2].Slot==2,"inherit pm and date");
+            var multiDates=parse("周一周三上午上课，下午自习");
+            Assert(multiDates.Count==4 && multiDates[0].Day==multiDates[2].Day && multiDates[3].Day==multiDates[1].Day && multiDates[3].Slot==1,"inherit weekdays");
+            var future=LocalRules.Parse("1号到5号每天早上背单词",new DateTime(2026,12,31));
+            Assert(future.Count==5 && future[0].Day==today && future[4].Day==today.AddDays(4),"range across new year");
+            var leap=LocalRules.Parse("每天上午背单词",new DateTime(2028,2,1));
+            Assert(leap.Count==29 && leap.Last().Day==new DateTime(2028,2,29),"leap month");
+            Assert(parse("连续0天跑步").Single().Warning!="" && parse("连续999天跑步").Single().Warning!="","invalid duration");
+            var relative=LocalRules.Parse("半小时后拿外卖",new DateTime(2026,12,31,23,40,59)).Single();
+            Assert(relative.Clock=="00:10" && relative.Day==today,"relative year rollover");
+            var dir=Path.Combine(root,"quick-batch");
+            var book=new TaskBook(dir);
+            var entries=parse("每周一三五上午组会，三周");
+            book.Commit(entries,null);
+            var updated=entries[0].Later();updated.Done=true;
+            book.Commit(new[]{updated},entries[1].Id);
+            var after=new TaskBook(dir);
+            Assert(after.Items.Count==8 && after.Items.Count(i=>i.Done)==1 && after.Items.Single(i=>i.Done).Day==today.AddDays(1) && after.Items.All(i=>i.Id!=entries[1].Id),"independent batch persistence");
+        }
         internal static void Run(string root)
         {
             // Exercise the real Windows shortcut API in an isolated directory.
@@ -65,6 +142,7 @@ namespace ChineseWeeklyPlanner
             using(var dialog=new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("WeekJi test"){WindowStyle=0})){
                 Assert(DesktopEnvironmentMonitor.IsOurWindow(dialog.Handle) && !DesktopEnvironmentMonitor.IsOurWindow(IntPtr.Zero),"identify own dialog");
             }
+            TestQuickEntry(root);
             var today=new DateTime(2026,12,18);
             var batch=LocalRules.Parse("帮我记一下明天下午三点面试，周五晚上七点聚餐；下周一上午交作业；买洗衣液",today);
             Assert(batch.Count==4,"batch");
@@ -83,7 +161,7 @@ namespace ChineseWeeklyPlanner
                 Assert(LocalRules.Parse(s,today)[0].Warning!="",s);
             var unclear=LocalRules.Parse("明天三点看书",today)[0];
             Assert(unclear.Title=="看书" && unclear.MorningChoice=="03:00" && unclear.AfternoonChoice=="15:00","choices");
-            Assert(LocalRules.Parse("明天上午开会，下午聚餐",today)[0].Warning!="","two slots");
+            Assert(LocalRules.Parse("明天上午开会，下午聚餐",today).Count==2,"two slots");
             Assert(LocalRules.Parse("下下周日19:20健身",today)[0].Day==new DateTime(2027,1,3),"two weeks");
             Assert(LocalRules.Parse("明天中午十二点吃饭",today)[0].Slot==1,"noon");
             Assert(LocalRules.Parse("今天18:00跑步",today)[0].Slot==2,"evening");

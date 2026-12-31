@@ -63,22 +63,23 @@ namespace ChineseWeeklyPlanner
         internal static void Tests(string root,DateTime today,Action<bool,string> check)
         {
             Func<string,PlanItem> parse=s=>LocalRules.Parse(s,today).Single();
-            check(parse("每周二下午三点组会，共六次").Count==6,"count");
+            check(LocalRules.Parse("每周二下午三点组会，共六次",today).Count==6,"count");
             check(parse("周一交作业").Day==today.AddDays(3),"next bare weekday");
             check(parse("明天上午9点到11点上课").End=="11:00","morning range");
             check(parse("明天下午2:30至4:30上课").End=="16:30","colon range");
             check(parse("明天下午三点前交论文").Deadline,"timed deadline");
             check(parse("明天前往车站").Title=="前往车站","not deadline");
-            var t=parse("每周二下午三点组会");
-            check(t.Repeat==3 && t.Day==today.AddDays(4) && t.Clock=="15:00" && t.Title=="组会","weekly");
-            t.Warning="";var series=Expand(t);
+            var weekly=LocalRules.Parse("每周二下午三点组会",today);
+            check(weekly.Count==4 && weekly.All(x=>x.Clock=="15:00" && x.Title=="组会") && weekly[0].Day==today.AddDays(4),"weekly");
+            var t=new PlanItem{Day=today.AddDays(4),Clock="15:00",Title="组会",Slot=1,Repeat=3,Count=8};
+            var series=Expand(t);
             check(series.Count==8 && series[7].Day==t.Day.Value.AddDays(49) && series.Select(i=>i.Id).Distinct().Count()==8,"weekly instances");
-            var daily=parse("每天晚上十点背单词");daily.Warning="";
-            check(daily.Repeat==1 && Expand(daily)[2].Day==today.AddDays(2),"daily");
-            var weekday=parse("每个工作日上午九点上班");weekday.Warning="";
-            check(weekday.Repeat==2 && Expand(weekday)[1].Day==today.AddDays(3),"weekday");
-            var month=parse("每月31号交账单");month.Warning="";
-            check(month.Repeat==4 && Expand(month)[2].Day==new DateTime(2027,3,31),"skip short months");
+            var daily=LocalRules.Parse("每天晚上十点背单词",today);
+            check(daily.Count==31 && daily[2].Day==today.AddDays(2),"daily");
+            var weekday=LocalRules.Parse("每个工作日上午九点上班",today);
+            check(weekday[1].Day==today.AddDays(3),"weekday");
+            var month=LocalRules.Parse("每月31号交账单，共三次",today);
+            check(month[2].Day==new DateTime(2027,3,31),"skip short months");
             var due=parse("周五之前完成作业");
             check(due.Deadline && due.Day==today && due.Title=="完成作业","deadline");
             var alt=parse("后天或者周五去医院");
