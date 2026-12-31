@@ -7,10 +7,14 @@ permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'gy4jjtzd58-dot/weekji' && github.event.before == '91591d584d8d5aed4dc4b49de85c68857315cdde'
+    if: github.repository == 'gy4jjtzd58-dot/weekji' && github.event.before == 'edd0c60f09292089f8a6179c2447b0182aa4f47b'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 91591d584d8d5aed4dc4b49de85c68857315cdde
+          persist-credentials: false
       - name: Verify and publish the tested Windows ZIP
         env:
           GH_TOKEN: ${{ github.token }}
@@ -19,7 +23,7 @@ jobs:
           set -euo pipefail
           commit=91591d584d8d5aed4dc4b49de85c68857315cdde
           file=WeekJi-Offline-2.2.0-Windows.zip
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/downloads/$file?ref=$commit" > "$file"
+          cp "downloads/$file" "$file"
           echo 'DEC485FDA0CA2CB6AB65E23CB3052D6E28B8F11D77A80918B8EF1C28CF4D7F2D  WeekJi-Offline-2.2.0-Windows.zip' | sha256sum --check
           cat > release.md <<'END_NOTES'
           ### 本次更新
