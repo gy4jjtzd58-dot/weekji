@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    if: github.repository == 'gy4jjtzd58-dot/weekji' && github.event.before == '8ff39c36b9ab06a47b69a9c4be5f19fda4f1fba0'
+    if: github.repository == 'gy4jjtzd58-dot/weekji' && github.event.before == '3d5c0ad611e70accb690b305a14aadc4494ea8a2'
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
@@ -45,7 +45,7 @@ jobs:
           $params=[object[]]::new(3)
           $params[0]=$zip
           $params[1]=$info
-          $params[2]=Join-Path $env:RUNNER_TEMP 'new-weekji.exe'
+          $params[2]="$env:RUNNER_TEMP\new-weekji.exe"
           $updates.GetMethod('Extract',$flags).Invoke($null,$params)
           if ($release.GetField('Digest',$fields).GetValue($info) -ne '99B7DC45509096E6623D1B66DF07602DB05A3D70C84EAAEB2A39BEE6CA412D32') {throw 'Wrong digest'}
           Write-Output 'PASS live package download, integrity and executable version checked by 2.2.0'
