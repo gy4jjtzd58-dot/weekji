@@ -1,0 +1,167 @@
+name: Verify shortcuts and refresh v2.2.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-weekji-2.2.0.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'gy4jjtzd58-dot/weekji' && github.event.before == '1796a44fcf2e593a610d554af62d0a460913bda6'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 1796a44fcf2e593a610d554af62d0a460913bda6
+          persist-credentials: false
+      - name: Check hotkey registration, conflicts and persistence on Windows
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          @'
+          using System;
+          using System.IO;
+          using System.Windows;
+          using System.Windows.Interop;
+          using System.Runtime.InteropServices;
+          using System.Reflection;
+          namespace ChineseWeeklyPlanner {
+           internal static class ShortcutQA {
+            [DllImport("user32.dll",SetLastError=true)] static extern bool RegisterHotKey(IntPtr w,int id,uint m,uint k);
+            [DllImport("user32.dll",SetLastError=true)] static extern bool UnregisterHotKey(IntPtr w,int id);
+            static void Assert(bool ok,string label){if(!ok)throw new Exception(label);Console.WriteLine("PASS "+label);}
+            const BindingFlags Flags=BindingFlags.Instance|BindingFlags.NonPublic;
+            [STAThread] static int Main(){try{return Test();}catch(Exception ex){Console.WriteLine(ex.GetType().Name); Console.WriteLine(ex.GetBaseException().GetType().Name);Console.WriteLine(ex.GetBaseException().Message);Console.WriteLine(ex.GetBaseException().StackTrace); return 1;}}
+            static int Test(){
+             var root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"key-"+Guid.NewGuid().ToString("N"));
+             Directory.CreateDirectory(root);
+             var t=typeof(PlannerApplication);
+             var app=Activator.CreateInstance(t,Flags,null,new object[]{root,"Test",false,false},null);
+             var apply=t.GetMethod("ApplyShortcut",Flags);
+             var field=t.GetField("shortcut",Flags);
+             using(var src=new HwndSource(new HwndSourceParameters("KeyQA"){WindowStyle=0}))
+             using(var other=new HwndSource(new HwndSourceParameters("Blocker"){WindowStyle=0})){
+              t.GetField("endpoint",Flags).SetValue(app,src);
+              VisibilityShortcut first,second;
+              var keys=new System.Collections.Generic.List<VisibilityShortcut>();
+              foreach(int k in new[]{0x39,0x38,0x46,0x4A,0x55,0x47,0x51,0x41,0x78,0x79,0x7A}){
+                VisibilityShortcut item;
+                VisibilityShortcut.TryCreate(7,k,out item);
+                if(RegisterHotKey(other.Handle,99,item.Modifiers | 0x4000,item.Key)){
+                  UnregisterHotKey(other.Handle,99);keys.Add(item);
+                  if(keys.Count==2)break;
+                }else Console.WriteLine("Unavailable "+item.Label+" "+Marshal.GetLastWin32Error());
+              }
+              if(keys.Count<2)throw new Exception("No available test shortcut pairs");
+              first=keys[0];second=keys[1];
+              apply.Invoke(app,new object[]{first});
+              Assert(!RegisterHotKey(other.Handle,100,first.Modifiers,first.Key),"registered first key");
+              Assert(RegisterHotKey(other.Handle,101,second.Modifiers,second.Key),"simulate competing app");
+              bool conflict=false;
+              try{apply.Invoke(app,new object[]{second});}catch(TargetInvocationException e){conflict=e.InnerException is IOException;}
+              Assert(conflict && !RegisterHotKey(other.Handle,102,first.Modifiers,first.Key),"conflict leaves old key active");
+              UnregisterHotKey(other.Handle,101);
+              apply.Invoke(app,new object[]{second});
+              Assert(RegisterHotKey(other.Handle,103,first.Modifiers,first.Key),"change freed old shortcut");
+              UnregisterHotKey(other.Handle,103);
+              t.GetMethod("ReleaseVisibilityHotkey",Flags).Invoke(app,null);
+              field.SetValue(app,VisibilityShortcut.Preset(0));
+              t.GetMethod("LoadRuntimeSettings",Flags).Invoke(app,null);
+              t.GetMethod("RegisterVisibilityHotkey",Flags).Invoke(app,null);
+              Assert(((VisibilityShortcut)field.GetValue(app)).Code==second.Code && !RegisterHotKey(other.Handle,104,second.Modifiers,second.Key),"reload and register custom shortcut");
+              apply.Invoke(app,new object[]{VisibilityShortcut.Preset(3)});
+              Assert(RegisterHotKey(other.Handle,105,second.Modifiers,second.Key),"disable frees key");
+              UnregisterHotKey(other.Handle,105);
+             }
+             return 0;
+            }
+           }
+          }
+          '@ | Set-Content -Encoding UTF8 'WindowsQA.cs'
+          $ErrorActionPreference = 'Stop'
+          $projectRoot=(Get-Location).Path
+          $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+              $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+          }
+          if (-not (Test-Path -LiteralPath $compiler)) { throw '.NET Framework compiler was not found.' }
+          $wpf = Join-Path (Split-Path -Parent $compiler) 'WPF'
+          $outputRoot = Join-Path $projectRoot 'dist\WeekJi'
+          $applicationFolder = Join-Path $outputRoot 'App'
+          New-Item -ItemType Directory -Path $applicationFolder -Force | Out-Null
+          $references = @(
+              '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Xaml.dll', '/r:System.IO.Compression.dll', '/r:System.Xml.Linq.dll',
+              ('/r:' + (Join-Path $wpf 'WindowsBase.dll')),
+              ('/r:' + (Join-Path $wpf 'WindowsFormsIntegration.dll')),
+              ('/r:' + (Join-Path $wpf 'PresentationCore.dll')),
+              ('/r:' + (Join-Path $wpf 'PresentationFramework.dll'))
+          )
+          $iconPath = Join-Path $projectRoot 'assets\weekji.ico'
+          $branding = @(('/win32icon:' + $iconPath), ('/resource:' + $iconPath + ',ChineseWeeklyPlanner.weekji.ico'))
+          $source = @('WeekEditor.cs', 'LocalTasks.cs', 'TaskView.cs', 'TaskSheet.cs', 'Schedule.cs', 'Board.cs', 'Contrast.cs', 'DesktopStyle.cs', 'SmoothBorder.cs', 'TaskTests.cs', 'GlassWeekWindow.cs', 'QuickNotesPanel.cs', 'NoteDocument.cs', 'NotesHistory.cs', 'GlassControls.cs', 'Updates.cs', 'LoginStart.cs', 'VisibilityShortcut.cs', 'DesktopGlassHost.cs', 'PlannerApplication.cs', 'AppearanceSettings.cs', 'AppearanceSettingsWindow.cs', 'DesktopEnvironmentMonitor.cs', 'AppBrand.cs', 'AssemblyInfoWeekJi.cs') | ForEach-Object { Join-Path (Join-Path $projectRoot 'src') $_ }
+          $output = Join-Path $applicationFolder 'WeekJi.exe'
+
+          $source+=@("${projectRoot}\WindowsQA.cs")
+          & $compiler /nologo /main:ChineseWeeklyPlanner.ShortcutQA /target:exe /optimize+ /codepage:65001 $references $branding ('/out:'+${projectRoot}+'\ShortcutQA.exe') $source
+          if($LASTEXITCODE -eq 0){ & "${projectRoot}\ShortcutQA.exe" }
+
+
+          if($LASTEXITCODE -ne 0) {throw 'Hotkey tests failed'}
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 1796a44fcf2e593a610d554af62d0a460913bda6
+          persist-credentials: false
+      - name: Refresh only the v2.2.0 Windows asset and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file=WeekJi-Offline-2.2.0-Windows.zip
+          cp "downloads/$file" "$file"
+          echo '6CD3999A9B59E8B8E8AC27932C20CCABE062864138066BC5B37FE8C953A30BD5  WeekJi-Offline-2.2.0-Windows.zip' | sha256sum --check
+          cat > release.md <<'END_NOTES'
+          ### 12 月 31 日补充更新 · V2.2.0
+
+          - 在「外观设置」中点击当前显隐快捷键，按下喜欢的组合键并保存。也可以从托盘「显隐快捷键 → 自定义」进入。按 Esc 取消录入，按退格键关闭。新组合被占用时保留原快捷键。
+          - 修复启动项仍指向旧版时新版跳过自启的问题。首次运行会自动接管旧版启动项，保留主动关闭的选择。
+          - 用速记成功添加第一条任务后，输入框里的示例不再显示。取消或清空输入不会提前隐藏示例。
+
+          ### 本次更新
+
+          - 修复双击格子新建任务、打开外观设置时主界面偶尔被桌面遮住的问题。
+          - 完整解压后首次运行默认开启登录自启。右键托盘图标，进入「外观设置」，关闭「开机自动启动」并保存即可取消。支持非中文 Windows 下的中文快捷方式路径。
+          - 随心记里已完成的日期待办和纯文字待办，删除后都按删除时间归档。先删除的排在上面，保留勾选框、淡色文字和删除线。点右上角的时钟图标切换历史记录。
+          - 新增应用内检查更新，支持手动检查和每日静默检查。
+          - 统一托盘菜单、周计划右键菜单、明暗模式菜单、新建任务和外观设置的样式。
+
+          ### 下载与升级
+
+          下载下方 **WeekJi-Offline-2.2.0-Windows.zip**，完整解压并运行 `WeekJi\App\WeekJi.exe`。
+
+          已安装早期 V2.2.0 的用户不会收到同版本更新提示。请先退出程序并备份 `Data` 文件夹，再用新包里的 `App` 文件夹替换原来的同名文件夹，保留原有 `Data`。
+
+          [下载本次修订源码](https://github.com/gy4jjtzd58-dot/weekji/archive/1796a44fcf2e593a610d554af62d0a460913bda6.zip) · 下方 GitHub 自动生成的 Source code 对应最初的 v2.2.0 标签。
+
+          SHA-256 `6CD3999A9B59E8B8E8AC27932C20CCABE062864138066BC5B37FE8C953A30BD5`
+          END_NOTES
+          api="repos/$GH_REPO/releases"
+          test "$(gh api "$api/tags/v2.2.0" --jq '.id')" = '504801751'
+          test "$(gh api "$api/assets/975405790" --jq '.digest')" = "sha256:dec485fda0ca2cb6ab65e23cb3052d6e28b8f11d77a80918b8ef1c28cf4d7f2d"
+          gh release download v2.2.0 -p "$file" -O old.zip
+          echo 'DEC485FDA0CA2CB6AB65E23CB3052D6E28B8F11D77A80918B8EF1C28CF4D7F2D  old.zip' | sha256sum --check
+          if ! gh release upload v2.2.0 "$file" --clobber; then
+            cp old.zip "$file"
+            gh release upload v2.2.0 "$file"
+            exit 1
+          fi
+          gh release edit v2.2.0 --notes-file release.md
