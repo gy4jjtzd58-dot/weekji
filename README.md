@@ -97,7 +97,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 
 </details>
 
-## <details>
+ <details>
 <summary><strong>更新日志</strong></summary>
 
 ### v1.0.0 · Week记 上线  2026 年 10 月 19 日
