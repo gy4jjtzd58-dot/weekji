@@ -1,10 +1,12 @@
 # Week记
 
-Week记 是一款常驻 Windows 桌面的透明周计划。左边安排一周的任务，右边随手记下想法，平时不遮挡其他应用。
+**一个不用记得打开的备忘录。**
 
-> **查看待办**　点击 Windows「显示桌面」或按 `Win + D`，**Week记 仍会留在桌面上**，方便快速查看今天的安排。
->
-> **隐藏或恢复**　默认按 **`Ctrl + D`** 隐藏 Week记，再按一次恢复。可在「外观设置」中改键。
+简体中文 · [English](README_EN.md)
+
+Week记 是一款常驻 Windows 桌面的透明周计划。左边排日程，右边随手记。平时它留在其他窗口后面，回到桌面就能看到今天的安排。
+
+> **`Win + D`** 显示桌面，Week记 仍然可见。　**`Ctrl + D`** 隐藏或恢复 Week记，可在「外观设置」中改键。
 
 **[下载 Windows 便携版 · V2.2.2](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.2.2-Windows.zip)**　·　**[AIGC宣传片](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d)**　·　[快速上手](#快速上手)　·　[更新日志](#更新日志)
 
