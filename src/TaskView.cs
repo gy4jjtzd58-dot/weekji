@@ -150,6 +150,8 @@ namespace ChineseWeeklyPlanner
             AutomationProperties.SetName(entry,"离线速记");
             line.Children.Add(entry);
             var hint=entryHint=LabelText("明天下午两点到四点上课；每周二组会",13,Muted);
+            entryUsed=System.IO.File.Exists(EntryUsagePath);
+            if(entryUsed)hint.Visibility=Visibility.Collapsed;
             hint.IsHitTestVisible=false;
             hint.Margin=new Thickness(3,0,0,0);
             Grid.SetColumn(hint,1);
@@ -161,7 +163,7 @@ namespace ChineseWeeklyPlanner
             feedback.Cursor=Cursors.Hand;
             feedback.MouseLeftButtonUp+=delegate{if(entry.Text.Trim()!="")SubmitEntry(true);};
             entry.TextChanged+=delegate {
-                hint.Visibility=entry.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
+                hint.Visibility=!entryUsed && entry.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
                 UpdatePreview();
             };
             entry.KeyDown+=delegate(object o,KeyEventArgs e) {
@@ -190,6 +192,9 @@ namespace ChineseWeeklyPlanner
             else if(items.Count>1) Status("识别到 "+items.Count+" 项，按回车逐项核对");
             else Status(check?items[0].Warning:items[0].When,check);
         }
+        private bool entryUsed;
+        private string EntryUsagePath { get { return System.IO.Path.Combine(dataRoot,"quick-entry.used"); } }
+
         private void SubmitEntry(bool review)
         {
             var items=LocalRules.Parse(entry.Text,DateTime.Today);
@@ -203,6 +208,14 @@ namespace ChineseWeeklyPlanner
                 }
             }
             if(!SaveItems(this,items,null)) return;
+            if(!entryUsed)
+            {
+                // Record only a successful quick entry, never the user’s input.
+                entryUsed=true;
+                try { Program.WriteAtomic(EntryUsagePath,"1"); }
+                catch(System.IO.IOException) { }
+                catch(UnauthorizedAccessException) { }
+            }
             entry.Clear();
             var first=items.FirstOrDefault(i=>i.Day.HasValue);
             if(first!=null) Jump(first.Day.Value);

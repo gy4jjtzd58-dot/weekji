@@ -21,6 +21,10 @@ namespace ChineseWeeklyPlanner
         private bool refreshing;
         private bool committed;
         private readonly CheckBox startup;
+        private readonly Button shortcutButton;
+        private readonly Action<VisibilityShortcut> applyShortcut;
+        private VisibilityShortcut pendingShortcut, savedShortcut;
+        private bool recording;
 
         private sealed class ProfileControls
         {
@@ -38,8 +42,9 @@ namespace ChineseWeeklyPlanner
         }
 
         internal AppearanceSettingsWindow(AppearanceSettings value, Action<AppearanceSettings> preview,
-            Action<AppearanceSettings> save)
+            Action<AppearanceSettings> save, VisibilityShortcut? shortcut=null, Action<VisibilityShortcut> applyShortcut=null)
         {
+            this.applyShortcut=applyShortcut;
             if (preview == null) throw new ArgumentNullException("preview");
             if (save == null) throw new ArgumentNullException("save");
             this.preview = preview;
@@ -89,11 +94,26 @@ namespace ChineseWeeklyPlanner
             top.Children.Add(heading);
             startup=new CheckBox{Content="开机自动启动", IsChecked=LoginStart.Enabled, Foreground=Glass.Text,
                 Template=GlassWeekWindow.SwitchSkin(), VerticalAlignment=VerticalAlignment.Center,FontSize=13,
-                ToolTip="保存后生效。登录当前 Windows 账户时打开 Week记。"};
+                ToolTip="自动启动 Week记"};
             AutomationProperties.SetName(startup,"开机自动启动");
             var login=new DockPanel{LastChildFill=true,Margin=new Thickness(2,0,2,16)};
-            var about=new TextBlock{Text="登录 Windows 后生效",Foreground=Glass.Soft,VerticalAlignment=VerticalAlignment.Center,FontSize=11};
-            DockPanel.SetDock(about,Dock.Right);login.Children.Add(about);login.Children.Add(startup);
+            shortcutButton=Glass.Button("",false);
+            shortcutButton.MinWidth=92;
+            shortcutButton.Height=30;
+            shortcutButton.FontSize=12;
+            shortcutButton.Padding=new Thickness(10,0,10,0);
+            shortcutButton.ToolTip="点击后按下新组合键，保存后生效。按 Esc 取消录入，按退格键关闭快捷键。";
+            shortcutButton.Click+=delegate{if(recording)EndCapture();else BeginShortcutCapture();};
+            shortcutButton.LostKeyboardFocus+=delegate{if(recording)EndCapture();};
+            Deactivated+=delegate{if(recording)EndCapture();};
+            PreviewKeyDown+=RecordKey;
+            SyncShortcut(shortcut ?? VisibilityShortcut.Preset(0));
+            DockPanel.SetDock(shortcutButton,Dock.Right);
+            login.Children.Add(shortcutButton);
+            var shortcutLabel=new TextBlock{Text="显隐快捷键",Foreground=Glass.Text,Margin=new Thickness(0,0,10,0),VerticalAlignment=VerticalAlignment.Center};
+            DockPanel.SetDock(shortcutLabel,Dock.Right);
+            login.Children.Add(shortcutLabel);
+            login.Children.Add(startup);
             top.Children.Add(login);
             layout.Children.Add(top);
             var tabs = new TabControl {Template=Glass.Tabs,Foreground=Glass.Text};
@@ -155,6 +175,60 @@ namespace ChineseWeeklyPlanner
             if(LoginStart.Error!=null)ShowStatus("开机启动暂不可用，其他功能不受影响。");
             Closing += OnClosing;
             RefreshPanels();
+        }
+
+        internal void SyncShortcut(VisibilityShortcut value)
+        {
+            pendingShortcut=savedShortcut=value;
+            EndCapture();
+        }
+
+        internal void BeginShortcutCapture()
+        {
+            shortcutButton.Focus();
+            recording=true;
+            shortcutButton.Content="按下组合键";
+            shortcutButton.Foreground=Glass.Mint;
+            ClearStatus();
+        }
+
+        private void EndCapture()
+        {
+            recording=false;
+            shortcutButton.Content=pendingShortcut.Label;
+            shortcutButton.Foreground=Glass.Mint;
+            AutomationProperties.SetName(shortcutButton,"修改显隐快捷键，当前"+pendingShortcut.Label);
+        }
+
+        internal bool CaptureCurrentShortcut(VisibilityShortcut value)
+        {
+            if(!recording || !IsActive)return false;
+            pendingShortcut=value;
+            EndCapture();
+            ClearStatus();
+            return true;
+        }
+
+        private void RecordKey(object sender,KeyEventArgs e)
+        {
+            if(!recording)return;
+            Key key=e.Key==Key.System ? e.SystemKey : e.Key==Key.ImeProcessed ? e.ImeProcessedKey : e.Key;
+            var mods=Keyboard.Modifiers;
+            if(key==Key.Tab){EndCapture();return;}
+            e.Handled=true;
+            if(e.IsRepeat || key==Key.LeftCtrl || key==Key.RightCtrl || key==Key.LeftAlt ||
+                key==Key.RightAlt || key==Key.LeftShift || key==Key.RightShift || key==Key.LWin || key==Key.RWin)return;
+            if(key==Key.Escape){EndCapture();ClearStatus();return;}
+            VisibilityShortcut choice;
+            if(key==Key.Back && mods==ModifierKeys.None)choice=VisibilityShortcut.Preset(3);
+            else if(!VisibilityShortcut.TryCreate((int)mods,KeyInterop.VirtualKeyFromKey(key),out choice))
+            {
+                ShowStatus("请用 Ctrl 或 Alt 搭配字母、数字，也可加 Shift 或使用 F1–F11。请避开 Ctrl+K、Ctrl+S 和 Alt+F4。");
+                return;
+            }
+            pendingShortcut=choice;
+            ClearStatus();
+            EndCapture();
         }
 
         private ProfileControls BuildProfile(bool notes, TabControl tabs)
@@ -306,6 +380,8 @@ namespace ChineseWeeklyPlanner
             try
             {
                 working.Normalize();
+                if(applyShortcut!=null && savedShortcut.Code!=pendingShortcut.Code)
+                    applyShortcut(pendingShortcut);
                 bool start=startup.IsChecked==true;
                 if(start!=LoginStart.Enabled)LoginStart.Save(start);
                 save(working.Clone());

@@ -31,7 +31,7 @@ namespace ChineseWeeklyPlanner
             {
                 string exe=Assembly.GetExecutingAssembly().Location;
                 if(!String.Equals(Path.GetFileName(exe),"WeekJi.exe",StringComparison.OrdinalIgnoreCase))return;
-                current=new LoginStart(Environment.GetFolderPath(Environment.SpecialFolder.Startup),dataRoot,exe);
+                current=new LoginStart(Environment.GetFolderPath(Environment.SpecialFolder.Startup,Environment.SpecialFolderOption.Create),dataRoot,exe);
                 current.FirstLaunch(!exe.StartsWith(Path.GetTempPath().TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase));
             }
             catch(Exception ex){Error=ex.GetBaseException().Message;}
@@ -50,16 +50,27 @@ namespace ChineseWeeklyPlanner
             if(pref=="off" && !File.Exists(shortcut))return;
             string target=ReadTarget();
             IsEnabled=String.Equals(target,executable,StringComparison.OrdinalIgnoreCase);
-            if(IsEnabled)return;
-            if(pref=="off" || (target==null && pref=="on"))return;
-            // Do not silently replace another installed copy, or an unrelated shortcut.
-            if(target!=null && (!Owned(target) || File.Exists(target)))return;
-            if(allowCreate)Set(true);
+            if(IsEnabled || !allowCreate || pref=="off")return;
+            // Migrate a previous installation on first run, even if its EXE still exists.
+            // Do not take the link back from a newer or subsequently selected copy.
+            if(target!=null)
+            {
+                if(!Owned(target))throw new IOException("启动目录已有其他程序的同名快捷方式。");
+                if(File.Exists(target))
+                {
+                    var version=AssemblyName.GetAssemblyName(target).Version;
+                    var ours=AssemblyName.GetAssemblyName(executable).Version;
+                    if(version>ours || (version==ours && pref=="on"))return;
+                }
+            }
+            Set(true);
         }
 
-        private bool Owned(string target)
+        private static bool Owned(string target)
         {
-            return String.Equals(Path.GetFileName(target),"WeekJi.exe",StringComparison.OrdinalIgnoreCase);
+            if(!String.Equals(Path.GetFileName(target),"WeekJi.exe",StringComparison.OrdinalIgnoreCase))return false;
+            return !File.Exists(target) ||
+                String.Equals(AssemblyName.GetAssemblyName(target).Name,"WeekJi",StringComparison.OrdinalIgnoreCase);
         }
 
         internal void Set(bool enabled)

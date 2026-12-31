@@ -31,7 +31,37 @@ namespace ChineseWeeklyPlanner
             Assert(!login.IsEnabled && !File.Exists(Path.Combine(startup,"week记.lnk")),"remember disabled");
             login.Set(true);
             Assert(login.IsEnabled && Program.ReadText(Path.Combine(root,"startup.ini"))=="on","re-enable login");
-            login.Set(false);
+            string link=Path.Combine(startup,"week记.lnk");
+            File.Delete(link);
+            login=new LoginStart(startup,root,exe);
+            login.FirstLaunch(true);
+            Assert(login.IsEnabled && File.Exists(link),"recover missing shortcut when opted in");
+            string otherRoot=Path.Combine(root,"new-copy");
+            Directory.CreateDirectory(otherRoot);
+            string otherExe=Path.Combine(otherRoot,"WeekJi.exe");
+            File.Copy(exe,otherExe);
+            var moved=new LoginStart(startup,otherRoot,otherExe);
+            moved.FirstLaunch(true);
+            Assert(moved.IsEnabled && Directory.GetFiles(startup,"*.lnk").Length==1,"migrate existing shortcut");
+            login.FirstLaunch(true);
+            Assert(!login.IsEnabled,"do not steal shortcut back from newly selected copy");
+            moved.Set(false);
+            moved.FirstLaunch(true);
+            Assert(!moved.IsEnabled && !File.Exists(link),"preserve explicit opt out after migration");
+
+            VisibilityShortcut choice;
+            Assert(VisibilityShortcut.TryCreate(3,0x51,out choice) && choice.Label=="Ctrl+Alt+Q","custom shortcut label");
+            Assert(VisibilityShortcut.Read(4,choice.Code.ToString(),true).Code==choice.Code,"custom shortcut round trip");
+            Assert(!VisibilityShortcut.Read(4,choice.Code.ToString(),false).Enabled,"disabled custom shortcut");
+            Assert(VisibilityShortcut.Read(2,null,true).Label=="Ctrl+Shift+D" &&
+                VisibilityShortcut.Read(1,null,true).Label=="Ctrl+Alt+D","upgrade legacy variants");
+            Assert(VisibilityShortcut.Read(4,"invalid",true).Label=="Ctrl+D","invalid settings fallback");
+            Assert(VisibilityShortcut.TryCreate(0,0x77,out choice) && choice.Label=="F8","function shortcut");
+            Assert(VisibilityShortcut.TryCreate(6,0x32,out choice) && choice.Label=="Ctrl+Shift+2","digit shortcut");
+            Assert(!VisibilityShortcut.TryCreate(0,0x41,out choice) && !VisibilityShortcut.TryCreate(4,0x41,out choice),"protect typing");
+            Assert(!VisibilityShortcut.TryCreate(8,0x44,out choice) && !VisibilityShortcut.TryCreate(1,0x73,out choice) &&
+                !VisibilityShortcut.TryCreate(2,0x7B,out choice),"reserved shortcuts");
+            Assert(!VisibilityShortcut.TryCreate(2,0x4B,out choice) && !VisibilityShortcut.TryCreate(2,0x53,out choice),"preserve quick entry and save");
             using(var dialog=new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("WeekJi test"){WindowStyle=0})){
                 Assert(DesktopEnvironmentMonitor.IsOurWindow(dialog.Handle) && !DesktopEnvironmentMonitor.IsOurWindow(IntPtr.Zero),"identify own dialog");
             }

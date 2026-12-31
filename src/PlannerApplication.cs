@@ -31,13 +31,12 @@ namespace ChineseWeeklyPlanner
         private const int ToggleVisibilityCommand = 11;
         private const int SleepCommand = 12;
         private const int WakeCommand = 13;
-        private const int ToggleHotkeyId = 0x4D01;
+        private int toggleHotkeyId = 0x4D01;
         private const int WmHotkey = 0x0312;
         private const int WmPowerBroadcast = 0x0218, WmSessionChange = 0x02B1;
         private const int ResumeAutomatic = 18, ResumeSuspend = 7, ResumeCritical = 6;
         private const int SessionUnlock = 8, ConsoleConnect = 1, RemoteConnect = 3;
-        private const uint CtrlDModifiers = 0x4002; // CONTROL | NOREPEAT.
-        private const uint DKey = 0x44;
+        private const uint NoRepeat = 0x4000;
         private static PlannerApplication activeSession;
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -86,9 +85,8 @@ namespace ChineseWeeklyPlanner
         private bool releasingSleepingWindows;
         private bool monitorAcquired;
         private bool dormantShortcutWeek;
-        private bool shortcutEnabled = true;
+        private VisibilityShortcut shortcut = VisibilityShortcut.Preset(0);
         private bool editorInteropEnabled;
-        private int shortcutVariant;
         private DispatcherTimer releaseTimer;
         private DispatcherTimer hotkeyRetry;
         private bool sessionNotifications, wakePending;
@@ -223,13 +221,15 @@ namespace ChineseWeeklyPlanner
                 }
                 return IntPtr.Zero;
             }
-            if (message == WmHotkey && wParam.ToInt32() == ToggleHotkeyId && hotkeyRegistered &&
-                (lParam.ToInt64() & 0xF) == (CurrentHotkeyModifiers & 0xF) && ((lParam.ToInt64() >> 16) & 0xFFFF) == DKey)
+            if (message == WmHotkey && wParam.ToInt32() == toggleHotkeyId && hotkeyRegistered &&
+                (lParam.ToInt64() & 0xFFFF000FL) == shortcut.Code)
             {
                 handled = true;
                 Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(delegate
                 {
-                    if (!disposed) RunSafely(ToggleVisibilityFromShortcut);
+                    if (disposed || wParam.ToInt32()!=toggleHotkeyId || !hotkeyRegistered) return;
+                    if (appearanceWindow!=null && appearanceWindow.CaptureCurrentShortcut(shortcut)) return;
+                    RunSafely(ToggleVisibilityFromShortcut);
                 }));
                 return IntPtr.Zero;
             }
@@ -283,13 +283,23 @@ namespace ChineseWeeklyPlanner
                 UpdateBackgroundMode();
             });
             System.Windows.Forms.ToolStripMenuItem shortcutMenu = new System.Windows.Forms.ToolStripMenuItem("显隐快捷键");
-            shortcutItems = new System.Windows.Forms.ToolStripMenuItem[4];
-            string[] shortcutLabels = { "Ctrl+D", "Ctrl+Alt+D", "Ctrl+Shift+D", "关闭快捷键" };
+            shortcutItems = new System.Windows.Forms.ToolStripMenuItem[5];
+            string[] shortcutLabels = { "Ctrl+D", "Ctrl+Alt+D", "Ctrl+Shift+D", "关闭快捷键", "自定义…" };
             for (int index = 0; index < shortcutItems.Length; index++)
             {
                 int selected = index;
                 shortcutItems[index] = new System.Windows.Forms.ToolStripMenuItem(shortcutLabels[index]);
-                shortcutItems[index].Click += delegate { RunSafely(delegate { SetShortcut(selected); }); };
+                shortcutItems[index].Click += delegate { RunSafely(delegate {
+                    if(selected==4)
+                    {
+                        ShowAppearance();
+                        if(appearanceWindow!=null && appearanceWindow.IsVisible)
+                            Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(delegate{
+                                if(appearanceWindow!=null)appearanceWindow.BeginShortcutCapture();
+                            }));
+                    }
+                    else ApplyShortcut(VisibilityShortcut.Preset(selected));
+                }); };
                 shortcutMenu.DropDownItems.Add(shortcutItems[index]);
             }
             trayMenu.Items.Add(shortcutMenu);
@@ -324,8 +334,8 @@ namespace ChineseWeeklyPlanner
         private void RegisterVisibilityHotkey()
         {
             if (hotkeyRetry != null) hotkeyRetry.Stop();
-            if (exiting || disposed || hotkeyRegistered || endpoint == null || backgroundSuspended || !shortcutEnabled) { UpdateRuntimeStatus(); return; }
-            hotkeyRegistered = RegisterHotKey(endpoint.Handle, ToggleHotkeyId, CurrentHotkeyModifiers, DKey);
+            if (exiting || disposed || hotkeyRegistered || endpoint == null || backgroundSuspended || !shortcut.Enabled) { UpdateRuntimeStatus(); return; }
+            hotkeyRegistered = RegisterHotKey(endpoint.Handle, toggleHotkeyId, NoRepeat | shortcut.Modifiers, shortcut.Key);
             hotkeyError = hotkeyRegistered ? 0 : Marshal.GetLastWin32Error();
             if (hotkeyRegistered) retrySeconds = 1;
             else
@@ -343,25 +353,37 @@ namespace ChineseWeeklyPlanner
             UpdateRuntimeStatus();
         }
 
-        private uint CurrentHotkeyModifiers { get { return CtrlDModifiers | (shortcutVariant == 1 ? 1u : shortcutVariant == 2 ? 4u : 0u); } }
-        private string ShortcutLabel { get { return shortcutVariant == 1 ? "Ctrl+Alt+D" : shortcutVariant == 2 ? "Ctrl+Shift+D" : "Ctrl+D"; } }
-
         private void ReleaseVisibilityHotkey()
         {
             if (hotkeyRetry != null) hotkeyRetry.Stop();
             retrySeconds = 1;
-            if (hotkeyRegistered && endpoint != null) UnregisterHotKey(endpoint.Handle, ToggleHotkeyId);
+            if (hotkeyRegistered && endpoint != null) UnregisterHotKey(endpoint.Handle, toggleHotkeyId);
             hotkeyRegistered = false;
         }
 
-        private void SetShortcut(int selected)
+        private void ApplyShortcut(VisibilityShortcut next)
         {
+            if(next.Code==shortcut.Code && (!next.Enabled || hotkeyRegistered))return;
+            if(disposed || exiting || endpoint==null)throw new IOException("请重新打开设置。");
+            // Reserve the new combination before releasing the old one. A conflict
+            // or a failed settings write must leave the previous shortcut usable.
+            int newId=toggleHotkeyId==0x4D01 ? 0x4D02 : 0x4D01;
+            if(next.Enabled && !RegisterHotKey(endpoint.Handle,newId,NoRepeat | next.Modifiers,next.Key))
+                throw new IOException(next.Label+" 无法注册，可能已被占用。请换一个组合键。");
+            try { SaveRuntimeSettings(next); }
+            catch
+            {
+                if(next.Enabled)UnregisterHotKey(endpoint.Handle,newId);
+                throw;
+            }
             ReleaseVisibilityHotkey();
-            shortcutEnabled = selected != 3;
-            if (shortcutEnabled) shortcutVariant = selected;
-            hotkeyError = 0;
-            SaveRuntimeSettings();
-            RegisterVisibilityHotkey();
+            shortcut=next;
+            toggleHotkeyId=newId;
+            hotkeyRegistered=next.Enabled;
+            hotkeyError=0;
+            if(backgroundSuspended)ReleaseVisibilityHotkey();
+            if(appearanceWindow!=null)appearanceWindow.SyncShortcut(next);
+            UpdateRuntimeStatus();
         }
 
         private void UpdateRuntimeStatus()
@@ -369,10 +391,11 @@ namespace ChineseWeeklyPlanner
             if (runtimeStatus == null) return;
             gameModeItem.Checked = autoGameMode;
             manualSleepItem.Checked = manualSleep;
-            for (int index = 0; index < shortcutItems.Length; index++) shortcutItems[index].Checked = index == (shortcutEnabled ? shortcutVariant : 3);
-            shortcutToggleItem.Text = "隐藏 / 恢复" + (shortcutEnabled ? "（" + ShortcutLabel + "）" : String.Empty);
+            for (int index = 0; index < shortcutItems.Length; index++) shortcutItems[index].Checked = index == shortcut.Variant;
+            shortcutItems[4].Text=shortcut.Variant==4 ? "自定义 · "+shortcut.Label+"…" : "自定义…";
+            shortcutToggleItem.Text = "隐藏 / 恢复" + (shortcut.Enabled ? "（" + shortcut.Label + "）" : String.Empty);
             string state = backgroundSuspended ? (manualSleep ? "手动休眠中 · 快捷键已让出" : "全屏休眠中 · 快捷键已让出") :
-                hotkeyError != 0 && shortcutEnabled ? ShortcutLabel + " 注册失败，正在重试，可在托盘改键" : deferredError;
+                hotkeyError != 0 && shortcut.Enabled ? shortcut.Label + " 注册失败，正在重试，可在托盘改键" : deferredError;
             runtimeStatus.Text = state ?? String.Empty;
             runtimeStatus.Visible = !String.IsNullOrEmpty(state);
         }
@@ -383,6 +406,9 @@ namespace ChineseWeeklyPlanner
             try
             {
                 if (!File.Exists(path)) return;
+                bool enabled=true;
+                int selected=0;
+                string custom=null;
                 foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
                 {
                     string[] parts = line.Split(new[] { '=' }, 2);
@@ -390,18 +416,23 @@ namespace ChineseWeeklyPlanner
                     string key = parts[0].Trim(), value = parts[1].Trim();
                     bool flag; int variant;
                     if (key == "AutoGameMode" && Boolean.TryParse(value, out flag)) autoGameMode = flag;
-                    else if (key == "ShortcutEnabled" && Boolean.TryParse(value, out flag)) shortcutEnabled = flag;
-                    else if (key == "ShortcutVariant" && Int32.TryParse(value, out variant) && variant >= 0 && variant <= 2) shortcutVariant = variant;
+                    else if (key == "ShortcutEnabled" && Boolean.TryParse(value, out flag)) enabled = flag;
+                    else if (key == "ShortcutVariant" && Int32.TryParse(value, out variant) && variant >= 0 && variant <= 4) selected = variant;
+                    else if (key == "ShortcutKeys") custom = value;
                 }
+                shortcut=VisibilityShortcut.Read(selected,custom,enabled);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
 
-        private void SaveRuntimeSettings()
+        private void SaveRuntimeSettings() { SaveRuntimeSettings(shortcut); }
+
+        private void SaveRuntimeSettings(VisibilityShortcut value)
         {
             Program.WriteAtomic(Path.Combine(dataRoot, "runtime.ini"), "AutoGameMode=" + autoGameMode +
-                "\r\nShortcutEnabled=" + shortcutEnabled + "\r\nShortcutVariant=" + shortcutVariant.ToString(CultureInfo.InvariantCulture) + "\r\n");
+                "\r\nShortcutEnabled=" + value.Enabled + "\r\nShortcutVariant=" + value.Variant.ToString(CultureInfo.InvariantCulture) +
+                "\r\nShortcutKeys=" + value.Code.ToString(CultureInfo.InvariantCulture) + "\r\n");
         }
 
         private void ClearShortcutSnapshot()
@@ -555,7 +586,7 @@ namespace ChineseWeeklyPlanner
             ClearShortcutSnapshot();
             if (appearanceWindow == null)
             {
-                AppearanceSettingsWindow created = new AppearanceSettingsWindow(appearance.Clone(), ApplyAppearance, SaveAppearance);
+                AppearanceSettingsWindow created = new AppearanceSettingsWindow(appearance.Clone(), ApplyAppearance, SaveAppearance, shortcut, ApplyShortcut);
                 created.Icon = AppBrand.WindowIcon;
                 TrackAppearance(created);
                 created.Closed += delegate
@@ -677,7 +708,7 @@ namespace ChineseWeeklyPlanner
                     // Explicit settings can be deferred when launched during a game.
                     if (appearanceWindow == null)
                     {
-                        appearanceWindow = new AppearanceSettingsWindow(appearance.Clone(), ApplyAppearance, SaveAppearance);
+                        appearanceWindow = new AppearanceSettingsWindow(appearance.Clone(), ApplyAppearance, SaveAppearance, shortcut, ApplyShortcut);
                         appearanceWindow.Icon = AppBrand.WindowIcon;
                         AppearanceSettingsWindow created = appearanceWindow;
                         TrackAppearance(created);
@@ -795,7 +826,7 @@ namespace ChineseWeeklyPlanner
             report.AppendLine("WeekContentReadCount=" + (weekWindow == null ? "0" : weekWindow.ContentReadCount.ToString(CultureInfo.InvariantCulture)));
             report.AppendLine("WeekContentWatching=" + (weekWindow != null && weekWindow.IsContentWatching));
             report.AppendLine("SlotEditorCount=" + editors.Count.ToString(CultureInfo.InvariantCulture));
-            report.AppendLine("HotkeyLabel=" + (shortcutEnabled ? ShortcutLabel : "Disabled"));
+            report.AppendLine("HotkeyLabel=" + (shortcut.Enabled ? shortcut.Label : "Disabled"));
             report.AppendLine("CtrlDHotkeyRegistered=" + hotkeyRegistered);
             report.AppendLine("CtrlDHotkeyError=" + hotkeyError.ToString(CultureInfo.InvariantCulture));
             report.AppendLine("ShortcutHiddenWindowCount=" + ((shortcutWeek != null || dormantShortcutWeek ? 1 : 0) +
