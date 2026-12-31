@@ -15,7 +15,7 @@ namespace ChineseWeeklyPlanner
         internal static void Run(string root)
         {
             // Exercise the real Windows shortcut API in an isolated directory.
-            var startup=Path.Combine(root,"test-startup");
+            var startup=Path.Combine(root,"test-startup-登录");
             var exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"WeekJi.exe");
             var login=new LoginStart(startup,root,exe);
             login.FirstLaunch(false);

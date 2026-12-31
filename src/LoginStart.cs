@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 
 namespace ChineseWeeklyPlanner
 {
@@ -78,30 +80,56 @@ namespace ChineseWeeklyPlanner
 
         private string ReadTarget(){return File.Exists(shortcut)?Link(shortcut,false):null;}
 
+        // WScript.Shell can lose Chinese paths on non-Chinese Windows systems.
+        // Use the Unicode shell link API and persist the .lnk through IPersistFile.
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+        private class ShellLink { }
+
+        [ComImport, Guid("000214F9-0000-0000-C000-000000000046"),
+         InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellLinkW
+        {
+            void GetPath([Out,MarshalAs(UnmanagedType.LPWStr)] StringBuilder path,int capacity,IntPtr findData,uint flags);
+            void GetIDList(out IntPtr idList);
+            void SetIDList(IntPtr idList);
+            void GetDescription(IntPtr text,int count);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+            void GetWorkingDirectory(IntPtr text,int count);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string directory);
+            void GetArguments(IntPtr text,int count);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+            void GetHotkey(out short hotkey);
+            void SetHotkey(short hotkey);
+            void GetShowCmd(out int command);
+            void SetShowCmd(int command);
+            void GetIconLocation(IntPtr path,int count,out int index);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path,int index);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path,uint reserved);
+            void Resolve(IntPtr window,uint flags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
+        }
+
         private string Link(string path,bool write)
         {
-            object shell=null,link=null;
+            var link=(IShellLinkW)new ShellLink();
             try
             {
-                var type=Type.GetTypeFromProgID("WScript.Shell",true);
-                shell=Activator.CreateInstance(type);
-                link=type.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{path});
-                var item=link.GetType();
+                var file=(IPersistFile)link;
                 if(write)
                 {
-                    item.InvokeMember("TargetPath",BindingFlags.SetProperty,null,link,new object[]{executable});
-                    item.InvokeMember("Arguments",BindingFlags.SetProperty,null,link,new object[]{"--week"});
-                    item.InvokeMember("WorkingDirectory",BindingFlags.SetProperty,null,link,new object[]{Path.GetDirectoryName(executable)});
-                    item.InvokeMember("Description",BindingFlags.SetProperty,null,link,new object[]{"Week记 · 登录 Windows 后启动"});
-                    item.InvokeMember("Save",BindingFlags.InvokeMethod,null,link,null);
+                    link.SetPath(executable);
+                    link.SetArguments("--week");
+                    link.SetWorkingDirectory(Path.GetDirectoryName(executable));
+                    link.SetDescription("Week记 · 登录 Windows 后启动");
+                    file.Save(path,true);
+                    return executable;
                 }
-                return Convert.ToString(item.InvokeMember("TargetPath",BindingFlags.GetProperty,null,link,null));
+                file.Load(path,0);
+                var target=new StringBuilder(32768);
+                link.GetPath(target,target.Capacity,IntPtr.Zero,4); // SLGP_RAWPATH
+                return target.ToString();
             }
-            finally
-            {
-                if(link!=null)Marshal.FinalReleaseComObject(link);
-                if(shell!=null)Marshal.FinalReleaseComObject(shell);
-            }
+            finally { Marshal.FinalReleaseComObject(link); }
         }
     }
 }
