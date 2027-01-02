@@ -8,7 +8,7 @@ WeekJi is a transparent weekly planner that lives on your Windows desktop. Plan 
 
 > **`Win + D`** shows the desktop and leaves WeekJi in view. **`Ctrl + D`** hides or restores WeekJi. You can change this shortcut in Appearance.
 
-**[Download for Windows · Portable v2.3.0](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.3.0-Windows.zip)** · [Watch the AI-generated trailer](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d) · [Quick start](#quick-start) · [Changelog](#changelog)
+**[Download for Windows · Portable v2.2.2](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.2.2-Windows.zip)** · [Watch the AI-generated trailer](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d) · [Quick start](#quick-start) · [Changelog](#changelog)
 
 No account required. Your schedule and notes stay on your computer and work offline. By default, WeekJi checks for updates the first time you launch it each day. You can turn this off under Check for updates (检查更新).
 
@@ -51,7 +51,7 @@ Checking off a task leaves it in place with a line through it. Delete a complete
 
 ## Quick start
 
-1. [Download the portable ZIP](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.3.0-Windows.zip), extract the entire archive to a permanent location and run `WeekJi\App\WeekJi.exe`.
+1. [Download the portable ZIP](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.2.2-Windows.zip), extract the entire archive to a permanent location and run `WeekJi\App\WeekJi.exe`.
 2. WeekJi enables startup on first launch and updates any startup entry pointing to an older copy. To disable it, right-click the tray icon, open Appearance (外观设置), turn off 开机自动启动 and click Save (保存).
 3. Click the window and press `Ctrl + K` for Quick Entry. You can also double-click an empty morning, afternoon or evening cell to create a task.
 4. Pick a time in 30-minute increments or type any minute manually. Both `12.30` and `1230` become `12:30`.
@@ -144,12 +144,5 @@ The weekly planner and Quick Notes share one transparent desktop window. Press `
 - **Flexible repeats.** Specify consecutive days, several weekdays, date ranges or intervals. The default duration is one month.
 - **Relative times.** Phrases such as `半小时后` (in half an hour) and `两个小时后` (in two hours) set the date and time automatically.
 - **Batch preview.** Review, edit or remove tasks before adding them together.
-
-### v2.3.0 · Lower memory use and faster weekly updates · January 2, 2027
-
-- Reuse task controls in unchanged cells. Appearance changes still refresh all cells.
-- Build menu entries on first use. The first context menu may take a few extra milliseconds.
-- Share the archive prefix among undo snapshots and rebuild the text on undo or redo. File formats, archive order and saving behavior are unchanged.
-- Use one timestamp per overdue scan. Global shortcuts and sleep behavior are unchanged.
 
 </details>

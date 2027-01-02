@@ -353,102 +353,80 @@ namespace ChineseWeeklyPlanner
             int offset=(item.Day.Value-displayedMonday).Days;
             return offset>=0 && offset<7;
         }
-        // Commits replace edited records. Retain only the displayed week's cells.
-        private readonly List<PlanItem>[,] renderedCells=new List<PlanItem>[7,4];
         private void DrawTasks()
         {
             if(book==null || taskCells[6,3]==null) return;
             if(finishRename!=null)finishRename(true);
             var week=book.Items.Where(InDisplayedWeek).ToList();
-            int completed=week.Count(i=>i.Done);
-            ring.Set(completed,week.Count);
-            AutomationProperties.SetName((Button)ring.Parent,"本周完成 "+completed+" 项，共 "+week.Count+" 项，打开任务清单");
-            progress.Text=week.Count==0?"双击空白格新建任务":(weekOffset==0?"本周":"该周")+"已完成  "+completed+" / "+week.Count;
+            ring.Set(week.Count(i=>i.Done),week.Count);
+            AutomationProperties.SetName((Button)ring.Parent,"本周完成 "+week.Count(i=>i.Done)+" 项，共 "+week.Count+" 项，打开任务清单");
+            progress.Text=week.Count==0?"双击空白格新建任务":(weekOffset==0?"本周":"该周")+"已完成  "+week.Count(i=>i.Done)+" / "+week.Count;
             UpdateCounts();
             listButton.ToolTip="查看全部任务、待办和逾期事项";
-            var cells=new List<PlanItem>[7,4];
+            for(int d=0;d<7;d++) for(int p=0;p<4;p++) taskCells[d,p].Children.Clear();
             foreach(var i in Schedule.Ordered(week)){
                 int d=(i.Day.Value-displayedMonday).Days;
                 if(d<0||d>6) continue;
-                if(cells[d,i.Slot]==null) cells[d,i.Slot]=new List<PlanItem>();
-                cells[d,i.Slot].Add(i);
-            }
-            for(int d=0;d<7;d++) for(int p=0;p<4;p++){
-                var panel=taskCells[d,p];
-                var previous=renderedCells[d,p];
-                var rows=cells[d,p];
-                if(rows!=null && previous!=null && panel.Children.Count==rows.Count &&
-                    previous.SequenceEqual(rows)) continue;
-                renderedCells[d,p]=null;
-                if(panel.Children.Count!=0) panel.Children.Clear();
-                if(rows==null) continue;
-                foreach(var item in rows) AddTaskBlock(d,item);
-                renderedCells[d,p]=rows;
-            }
-        }
-        private void AddTaskBlock(int d,PlanItem item)
-        {
-            var block=new StackPanel {Tag=item.Id,Background=Brushes.Transparent,Margin=new Thickness(0,1,0,1),Cursor=Cursors.Hand,
-                ToolTip=item.When+"  "+item.Title+"\n单击改名，拖动改期或排序，右键查看更多"};
-            var row=new DockPanel();
-            var check=CheckControl(this,item,null);
-            row.Children.Add(check);
-            var title=LabelText((item.Series!=""?"↻ ":"")+(item.Deadline?"截止 ":"")+(item.Clock==""?item.Title:item.Clock+(item.End==""?"":"–"+item.End)), item.Clock==""?appearance.FontSize:12,
-                item.Clock==""?cellText[d,item.Slot].Foreground:AccentInk);
-            title.TextWrapping=TextWrapping.Wrap;
-            DesktopStyle.Strike(title,item.Done,item.Id==transitioning);
-            var editable=title;
-            row.Children.Add(title);
-            block.Children.Add(row);
-            if(item.Clock!=""){
-                var detail=LabelText(item.Title,appearance.FontSize,cellText[d,item.Slot].Foreground);
-                detail.TextWrapping=TextWrapping.Wrap;
-                DesktopStyle.Strike(detail,item.Done,item.Id==transitioning);
-                editable=detail;
-                block.Children.Add(detail);
-            }
-            editable.MouseLeftButtonUp+=delegate(object o,MouseButtonEventArgs e){
-                e.Handled=true; RenameTask(item,editable,block);
-            };
-            if(item.Clock!="")title.MouseLeftButtonUp+=delegate(object o,MouseButtonEventArgs e){
-                e.Handled=true;EditItem(this,item);
-            };
-            string fullClock=title.Text;
-            // Keep time on a single line. The tooltip retains the full range.
-            if(item.Clock!="")title.TextWrapping=TextWrapping.NoWrap;
-            block.SizeChanged+=delegate{
-                bool small=block.ActualWidth<72;
-                check.Margin=small?new Thickness(0,1,2,0):new Thickness(0,3,5,0);
+                var item=i;
+                var block=new StackPanel {Tag=item.Id,Background=Brushes.Transparent,Margin=new Thickness(0,1,0,1),Cursor=Cursors.Hand,
+                    ToolTip=item.When+"  "+item.Title+"\n单击改名，拖动改期或排序，右键查看更多"};
+                var row=new DockPanel();
+                var check=CheckControl(this,item,null);
+                row.Children.Add(check);
+                var title=LabelText((item.Series!=""?"↻ ":"")+(item.Deadline?"截止 ":"")+(item.Clock==""?item.Title:item.Clock+(item.End==""?"":"–"+item.End)), item.Clock==""?appearance.FontSize:12,
+                    item.Clock==""?cellText[d,i.Slot].Foreground:AccentInk);
+                title.TextWrapping=TextWrapping.Wrap;
+                DesktopStyle.Strike(title,item.Done,item.Id==transitioning);
+                var editable=title;
+                row.Children.Add(title);
+                block.Children.Add(row);
                 if(item.Clock!=""){
-                    title.FontSize=small?11:12;
-                    title.Text=block.ActualWidth<105?item.Clock:fullClock;
+                    var detail=LabelText(item.Title,appearance.FontSize,cellText[d,i.Slot].Foreground);
+                    detail.TextWrapping=TextWrapping.Wrap;
+                    DesktopStyle.Strike(detail,item.Done,item.Id==transitioning);
+                    editable=detail;
+                    block.Children.Add(detail);
                 }
-                editable.FontSize=small?Math.Min(13,appearance.FontSize):appearance.FontSize;
-            };
-            BindMove(block,item);
-            Glass.DeferredMenu(block,delegate(ContextMenu menu){PopulateTaskMenu(menu,item);});
-            taskCells[d,item.Slot].Children.Add(block);
-        }
-        private void PopulateTaskMenu(ContextMenu menu,PlanItem item)
-        {
-            var edit=new MenuItem{Header="编辑任务"};
-            edit.Click+=delegate{EditItem(this,item);};
-            menu.Items.Add(edit);
-            if(!item.Done){
-                var later=new MenuItem {Header="顺延一天",IsEnabled=item.Day.Value.Year<9998};
-                later.Click+=delegate{MoveLater(this,item);};
-                menu.Items.Add(later);
-                var inbox=new MenuItem{Header="移到待办"};
-                inbox.Click+=delegate{
-                    var changed=item.Copy();changed.Day=null;changed.Slot=3;changed.Clock=changed.End="";changed.Rank=-1;changed.Deadline=false;SaveOne(this,changed);
+                editable.MouseLeftButtonUp+=delegate(object o,MouseButtonEventArgs e){
+                    e.Handled=true; RenameTask(item,editable,block);
                 };
-                menu.Items.Add(inbox);
+                if(item.Clock!="")title.MouseLeftButtonUp+=delegate(object o,MouseButtonEventArgs e){
+                    e.Handled=true;EditItem(this,item);
+                };
+                var menu=Glass.Menu();
+                var edit=new MenuItem{Header="编辑任务"};
+                edit.Click+=delegate{EditItem(this,item);};
+                menu.Items.Add(edit);
+                if(!item.Done){
+                    var later=new MenuItem {Header="顺延一天",IsEnabled=item.Day.Value.Year<9998};
+                    later.Click+=delegate{MoveLater(this,item);};
+                    menu.Items.Add(later);
+                    var inbox=new MenuItem{Header="移到待办"};
+                    inbox.Click+=delegate{
+                        var changed=item.Copy();changed.Day=null;changed.Slot=3;changed.Clock=changed.End="";changed.Rank=-1;changed.Deadline=false;SaveOne(this,changed);
+                    };
+                    menu.Items.Add(inbox);
+                }
+                menu.Items.Add(new Separator());
+                var remove=new MenuItem { Header="删除任务", Foreground=Rust, InputGestureText="Delete" };
+                remove.Click+=delegate{ DeleteTask(this,item); };
+                menu.Items.Add(remove);
+                string fullClock=title.Text;
+                // Keep time on a single line. The tooltip retains the full range.
+                if(item.Clock!="")title.TextWrapping=TextWrapping.NoWrap;
+                block.SizeChanged+=delegate{
+                    bool small=block.ActualWidth<72;
+                    check.Margin=small?new Thickness(0,1,2,0):new Thickness(0,3,5,0);
+                    if(item.Clock!=""){
+                        title.FontSize=small?11:12;
+                        title.Text=block.ActualWidth<105?item.Clock:fullClock;
+                    }
+                    editable.FontSize=small?Math.Min(13,appearance.FontSize):appearance.FontSize;
+                };
+                BindMove(block,item,menu);
+                block.ContextMenu=menu;
+                taskCells[d,i.Slot].Children.Add(block);
             }
-            menu.Items.Add(new Separator());
-            var remove=new MenuItem { Header="删除任务", Foreground=Rust, InputGestureText="Delete" };
-            remove.Click+=delegate{ DeleteTask(this,item); };
-            menu.Items.Add(remove);
-            AddOrderingCommands(item,menu);
         }
         private CheckBox CheckControl(Window owner,PlanItem item,Action refresh)
         {

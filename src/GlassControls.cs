@@ -78,20 +78,6 @@ namespace ChineseWeeklyPlanner
            <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='row' Property='Background' Value='#318FF1DE'/></Trigger>
            <Trigger Property='IsEnabled' Value='False'><Setter TargetName='row' Property='Opacity' Value='.45'/></Trigger>
           </ControlTemplate.Triggers>");
-        // Keep a non-null menu for WPF mouse and keyboard discovery.
-        internal static void DeferredMenu(FrameworkElement target,Action<ContextMenu> populate)
-        {
-            var menu=Menu();
-            target.ContextMenu=menu;
-            ContextMenuEventHandler first=null;
-            first=delegate {
-                target.ContextMenuOpening-=first;
-                populate(menu);
-            };
-            target.ContextMenuOpening+=first;
-        }
-        private static readonly Lazy<ControlTemplate> Divider=new Lazy<ControlTemplate>(
-            ()=>Skin("Separator","<Border Height='1' Background='#22FFFFFF' Margin='10,4'/>"));
         internal static ContextMenu Menu()
         {
             var menu=new ContextMenu{Template=Pop,FontSize=13,FontFamily=new FontFamily("Microsoft YaHei UI"),Foreground=Text,
@@ -102,7 +88,7 @@ namespace ChineseWeeklyPlanner
                     var item=o as MenuItem;
                     if(item==null){
                         var split=o as Separator;
-                        if(split!=null)split.Template=Divider.Value;
+                        if(split!=null)split.Template=Skin("Separator","<Border Height='1' Background='#22FFFFFF' Margin='10,4'/>");
                         continue;
                     }
                     string name=Convert.ToString(item.Header);

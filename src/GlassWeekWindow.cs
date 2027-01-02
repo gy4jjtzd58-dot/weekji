@@ -475,18 +475,15 @@ namespace ChineseWeeklyPlanner
                         cell.Padding=small?new Thickness(3,2,1,2):new Thickness(6,3,4,3);
                         cell.CornerRadius=new CornerRadius(small?12:20);
                     };
-                    Glass.DeferredMenu(cell,delegate(ContextMenu options){
-                        var create = new MenuItem {Header="新建任务"};
-                        create.Click += delegate { NewAt(editDay,editPeriod); };
-                        options.Items.Add(create);
-                        var note = new MenuItem {Header="编辑格子原文"};
-                        note.Click += delegate { OpenSlot(editDay,editPeriod); };
-                        options.Items.Add(note);
-                        var sort=new MenuItem{Header="此格按时间排序"};
-                        sort.Click+=delegate{ResetOrder(editDay,editPeriod);};
-                        options.Items.Add(sort);
-                    });
-                    BindCell(cell,tasks,editDay,editPeriod);
+                    var options = Glass.Menu();
+                    var create = new MenuItem {Header="新建任务"};
+                    create.Click += delegate { NewAt(editDay,editPeriod); };
+                    options.Items.Add(create);
+                    var note = new MenuItem {Header="编辑格子原文"};
+                    note.Click += delegate { OpenSlot(editDay,editPeriod); };
+                    options.Items.Add(note);
+                    cell.ContextMenu = options;
+                    BindCell(cell,tasks,editDay,editPeriod,options);
                     cell.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
                     {
                         if (e.ClickCount != 2 || tasks.IsMouseOver || e.OriginalSource is Thumb) return;
@@ -594,8 +591,6 @@ namespace ChineseWeeklyPlanner
             }
             PaintContrast();
             PaintToday(DateTime.Now);
-            // Font, wallpaper contrast and checkbox colors affect every visible task.
-            Array.Clear(renderedCells,0,renderedCells.Length);
             DrawTasks();
         }
 

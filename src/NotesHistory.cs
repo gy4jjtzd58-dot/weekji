@@ -14,51 +14,31 @@ namespace ChineseWeeklyPlanner
     {
         private readonly Button historyButton = new Button { Width=27, Height=27, HorizontalAlignment=HorizontalAlignment.Right,
             VerticalAlignment=VerticalAlignment.Center, Margin=new Thickness(0,0,3,5) };
-        private readonly TextBox historyView = new TextBox { IsReadOnly=true, IsUndoEnabled=false, IsReadOnlyCaretVisible=false,
+        private readonly TextBox historyView = new TextBox { IsReadOnly=true, IsReadOnlyCaretVisible=false,
             AcceptsReturn=true, TextWrapping=TextWrapping.Wrap, BorderThickness=new Thickness(0),
             VerticalScrollBarVisibility=ScrollBarVisibility.Auto, Background=Brushes.Transparent, Padding=new Thickness(0) };
         private readonly TextBlock historyHint = new TextBlock { Text="待办事项删除后归档于此", TextAlignment=TextAlignment.Center,
             HorizontalAlignment=HorizontalAlignment.Center, VerticalAlignment=VerticalAlignment.Center,
             Opacity=.74, FontSize=13, TextWrapping=TextWrapping.Wrap, IsHitTestVisible=false };
-        private NoteDocument archivedNotes;
+        private NoteDocument archivedNotes=NoteDocument.Read("");
         private Grid editorLayer;
         private Button saveNotes;
         private bool inHistory;
         private string history="", savedHistory="";
         private Dictionary<int,string> originals = new Dictionary<int,string>();
 
-        // Undo units share a prefix. Each deletion retains only its added lines.
-        // The current flat string is still used by the existing recovery journal.
-        private sealed class ArchiveVersion
-        {
-            private readonly ArchiveVersion previous;
-            private readonly string added;
-            internal ArchiveVersion(ArchiveVersion previous,string added)
-            {
-                this.previous=previous;
-                this.added=added;
-            }
-            internal string Materialize()
-            {
-                if(previous==null) return added;
-                var pieces=new Stack<string>();
-                for(var p=this;p!=null;p=p.previous) pieces.Push(p.added);
-                return String.Concat(pieces.ToArray());
-            }
-        }
-        private ArchiveVersion archiveVersion=new ArchiveVersion(null,"");
-
+        // Share immutable history strings across native text undo units.
         private sealed class Snapshot
         {
             internal Dictionary<int,bool> Marks;
             internal Dictionary<int,string> Originals;
-            internal ArchiveVersion History;
+            internal string History;
         }
 
         private Snapshot Capture()
         {
             return new Snapshot { Marks=new Dictionary<int,bool>(notes.Marks),
-                Originals=new Dictionary<int,string>(originals), History=archiveVersion };
+                Originals=new Dictionary<int,string>(originals), History=history };
         }
 
         private void TrackRemoved(NoteDocument next,IEnumerable<TextChange> changes)
@@ -69,8 +49,8 @@ namespace ChineseWeeklyPlanner
             foreach(int start in notes.Boxes.Where(notes.IsDone))
             {
                 int end=notes.LineEnd(start), delta=0;
-                string full;
-                originals.TryGetValue(start,out full);
+                string row=notes.Text.Substring(start,end-start), full;
+                if (!originals.TryGetValue(start,out full)) full=row;
                 bool removed=false, touched=false;
                 foreach(var edit in edits)
                 {
@@ -87,23 +67,16 @@ namespace ChineseWeeklyPlanner
                 int mapped=start+delta;
                 if(!removed && touched && mapped>=0 && mapped<=next.Text.Length && next.IsBlankAt(mapped)
                     && edits.All(e=>e.AddedLength==0)) removed=true;
-                if(removed) append.Append("☑ ").Append(full ?? notes.Text.Substring(start,end-start)).Append("\r\n");
+                if(removed) append.Append("☑ ").Append(full).Append("\r\n");
                 else if(next.IsDone(mapped))
                 {
-                    int length=next.LineEnd(mapped)-mapped;
-                    if(length<=0 || length>=(full==null?end-start:full.Length))continue;
-                    if(full==null)full=notes.Text.Substring(start,end-start);
-                    if(String.CompareOrdinal(full,0,next.Text,mapped,length)==0 ||
-                        String.CompareOrdinal(full,full.Length-length,next.Text,mapped,length)==0) retained[mapped]=full;
+                    string value=next.Text.Substring(mapped,next.LineEnd(mapped)-mapped);
+                    if(value.Length>0 && value.Length<full.Length && (full.StartsWith(value,StringComparison.Ordinal)
+                        || full.EndsWith(value,StringComparison.Ordinal))) retained[mapped]=full;
                 }
             }
             originals=retained;
-            if(append.Length!=0)
-            {
-                var added=append.ToString();
-                archiveVersion=new ArchiveVersion(archiveVersion,added);
-                history+=added;
-            }
+            if(append.Length!=0) history+=append.ToString();
         }
 
         // A journal keeps deletion and archival together across a failed write or power loss.
@@ -118,7 +91,7 @@ namespace ChineseWeeklyPlanner
             Program.WriteAtomic(file+".history",archived);
             Program.WriteAtomic(file,live);
             File.Delete(journal);
-            savedHistory=archived==history?history:archived;
+            savedHistory=archived;
         }
 
         private void SavePair(string live)
@@ -185,9 +158,6 @@ namespace ChineseWeeklyPlanner
             }
             else
             {
-                // Keep the text buffer. Refilling a long WPF document on each visit stalls the UI.
-                historyView.OpacityMask=null;
-                archivedNotes=null;
                 UpdatePlaceholder();
                 SetStatus("自动保存到本地",110,145,159,null);
                 QueueDecorations();
