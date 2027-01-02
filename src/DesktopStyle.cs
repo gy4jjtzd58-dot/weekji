@@ -12,6 +12,8 @@ namespace ChineseWeeklyPlanner
 {
     internal static class DesktopStyle
     {
+        private static readonly SolidColorBrush BoxEdge=new SolidColorBrush(Color.FromArgb(175,55,86,97));
+        static DesktopStyle(){BoxEdge.Freeze();}
         const string Xml=" xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' ";
         static readonly ControlTemplate BoxTemplate=(ControlTemplate)XamlReader.Parse("<ControlTemplate "+Xml+@" TargetType='CheckBox'>
             <Grid Width='16' Height='16' Background='Transparent'>
@@ -51,7 +53,7 @@ namespace ChineseWeeklyPlanner
         }
         internal static void Box(CheckBox box,bool animate)
         {
-            box.Template=BoxTemplate;box.BorderBrush=new SolidColorBrush(Color.FromArgb(175,55,86,97));
+            box.Template=BoxTemplate;box.BorderBrush=BoxEdge;
             if (!animate || !SystemParameters.ClientAreaAnimation) return;
             var scale=new ScaleTransform();
             box.RenderTransformOrigin=new Point(.5,.5);

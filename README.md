@@ -8,7 +8,7 @@ Week记 是一款常驻 Windows 桌面的透明周计划。左边排日程，右
 
 > **`Win + D`** 显示桌面，Week记 仍然可见。　**`Ctrl + D`** 隐藏或恢复 Week记，可在「外观设置」中改键。
 
-**[下载 Windows 便携版 · V2.2.2](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.2.2-Windows.zip)**　·　**[AIGC宣传片](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d)**　·　[快速上手](#快速上手)　·　[更新日志](#更新日志)
+**[下载 Windows 便携版 · V2.3.1](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.3.1-Windows.zip)**　·　**[AIGC宣传片](https://github.com/user-attachments/assets/068d2f4f-0d81-48f0-a4f8-4a9fc373881d)**　·　[快速上手](#快速上手)　·　[更新日志](#更新日志)
 
 无需注册，日程和笔记保存在本机，离线可用。默认每天首次启动时联网检查版本，可在「检查更新」中关闭。
 
@@ -47,7 +47,7 @@ Week记 是一款常驻 Windows 桌面的透明周计划。左边排日程，右
 
 ## 快速上手
 
-1. [下载便携版](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.2.2-Windows.zip)，完整解压后运行 `WeekJi\App\WeekJi.exe`。
+1. [下载便携版](https://github.com/gy4jjtzd58-dot/weekji/raw/refs/heads/main/downloads/WeekJi-Offline-2.3.1-Windows.zip)，完整解压后运行 `WeekJi\App\WeekJi.exe`。
 2. 在固定位置完整解压，首次运行时默认开启开机自启。如果启动项仍指向旧版，会自动改到新版。右键托盘图标，打开「外观设置」，关闭「开机自动启动」并保存即可取消。
 3. 点击窗口，按 `Ctrl + K` 开始速记。也可以双击周表里上午、下午或晚上的空白格，直接新建任务。
 4. 时间下拉框每半小时一档，也能手动输入任意分钟。在时间框里输入 `12.30` 或 `1230` 都会识别为 `12:30`。
@@ -134,5 +134,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Build.ps1
 - **重复期限可以自己定。** 支持连续多天、每周多选、日期范围和间隔执行。未指定期限时默认排一个月。
 - **识别相对时间。** 支持「半小时后」「两个小时后」等表达，自动计算日期和时间。
 - **整批预览。** 在同一张清单里核对、修改或移除任务，再确认添加。
+
+### V2.3.1 · 性能优化  2027 年 1 月 2 日
+
+降低日常内存占用，修改任务时周表刷新更快。
 
 </details>

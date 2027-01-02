@@ -64,7 +64,9 @@ namespace ChineseWeeklyPlanner
            <Border.Effect><DropShadowEffect BlurRadius='10' ShadowDepth='2' Opacity='0.28'/></Border.Effect>
            <StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Cycle'/>
           </Border>");
-        private static readonly ControlTemplate Row=Skin("MenuItem",@"
+        private static ControlTemplate Row { get { return cachedRow.Value; } }
+        private static readonly Lazy<ControlTemplate> cachedRow=new Lazy<ControlTemplate>(()=>
+            Skin("MenuItem",@"
           <Border Name='row' Background='Transparent' CornerRadius='9' Padding='10,0' Height='34'>
            <DockPanel>
             <TextBlock Text='{TemplateBinding Tag}' FontFamily='Segoe MDL2 Assets' Foreground='#96EADA' FontSize='14' Width='26' VerticalAlignment='Center'/>
@@ -77,7 +79,21 @@ namespace ChineseWeeklyPlanner
            <Trigger Property='IsChecked' Value='True'><Setter TargetName='check' Property='Visibility' Value='Visible'/><Setter TargetName='row' Property='Background' Value='#148FF1DE'/></Trigger>
            <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='row' Property='Background' Value='#318FF1DE'/></Trigger>
            <Trigger Property='IsEnabled' Value='False'><Setter TargetName='row' Property='Opacity' Value='.45'/></Trigger>
-          </ControlTemplate.Triggers>");
+          </ControlTemplate.Triggers>"));
+        // Keep a non-null menu for WPF mouse and keyboard discovery.
+        internal static void DeferredMenu(FrameworkElement target,Action<ContextMenu> populate)
+        {
+            var menu=Menu();
+            target.ContextMenu=menu;
+            ContextMenuEventHandler first=null;
+            first=delegate {
+                target.ContextMenuOpening-=first;
+                populate(menu);
+            };
+            target.ContextMenuOpening+=first;
+        }
+        private static readonly Lazy<ControlTemplate> Divider=new Lazy<ControlTemplate>(
+            ()=>Skin("Separator","<Border Height='1' Background='#22FFFFFF' Margin='10,4'/>"));
         internal static ContextMenu Menu()
         {
             var menu=new ContextMenu{Template=Pop,FontSize=13,FontFamily=new FontFamily("Microsoft YaHei UI"),Foreground=Text,
@@ -88,7 +104,7 @@ namespace ChineseWeeklyPlanner
                     var item=o as MenuItem;
                     if(item==null){
                         var split=o as Separator;
-                        if(split!=null)split.Template=Skin("Separator","<Border Height='1' Background='#22FFFFFF' Margin='10,4'/>");
+                        if(split!=null)split.Template=Divider.Value;
                         continue;
                     }
                     string name=Convert.ToString(item.Header);
@@ -103,18 +119,24 @@ namespace ChineseWeeklyPlanner
             return menu;
         }
 
-        internal static readonly ControlTemplate Tabs=Skin("TabControl",@"
+        internal static ControlTemplate Tabs { get { return cachedTabs.Value; } }
+        private static readonly Lazy<ControlTemplate> cachedTabs=new Lazy<ControlTemplate>(()=>
+            Skin("TabControl",@"
             <DockPanel><Border DockPanel.Dock='Top' Background='#400D1625' CornerRadius='14' Padding='3' Margin='0,0,0,12'>
               <UniformGrid Rows='1' IsItemsHost='True'/>
-            </Border><ContentPresenter ContentSource='SelectedContent' Name='PART_SelectedContentHost'/></DockPanel>");
-        internal static readonly ControlTemplate Tab=Skin("TabItem",@"
+            </Border><ContentPresenter ContentSource='SelectedContent' Name='PART_SelectedContentHost'/></DockPanel>"));
+        internal static ControlTemplate Tab { get { return cachedTab.Value; } }
+        private static readonly Lazy<ControlTemplate> cachedTab=new Lazy<ControlTemplate>(()=>
+            Skin("TabItem",@"
             <Border x:Name='box' TextElement.Foreground='#C9D7E2' CornerRadius='11' Height='33' Background='Transparent'>
              <ContentPresenter ContentSource='Header' VerticalAlignment='Center' HorizontalAlignment='Center'/>
             </Border><ControlTemplate.Triggers>
              <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='box' Property='Background' Value='#15FFFFFF'/></Trigger>
              <Trigger Property='IsSelected' Value='True'><Setter TargetName='box' Property='Background' Value='#338FF1DE'/><Setter TargetName='box' Property='TextElement.Foreground' Value='#9AF5E4'/></Trigger>
-            </ControlTemplate.Triggers>");
-        internal static readonly ControlTemplate Range=Skin("Slider",@"
+            </ControlTemplate.Triggers>"));
+        internal static ControlTemplate Range { get { return cachedRange.Value; } }
+        private static readonly Lazy<ControlTemplate> cachedRange=new Lazy<ControlTemplate>(()=>
+            Skin("Slider",@"
             <Grid Background='Transparent'>
              <Border Height='4' CornerRadius='2' Background='#30FFFFFF'/>
              <Track Name='PART_Track'>
@@ -126,7 +148,7 @@ namespace ChineseWeeklyPlanner
                 <ControlTemplate TargetType='Thumb'><Ellipse Name='knob' Fill='#F2FFFD' Stroke='#82E2D0' StrokeThickness='2'/>
                   <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='knob' Property='Fill' Value='#85E3D2'/></Trigger></ControlTemplate.Triggers>
                 </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
-             </Track></Grid>");
+             </Track></Grid>"));
     }
 
     // Retain NotifyIcon's native dismissal, keyboard and submenu behaviour.

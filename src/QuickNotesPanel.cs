@@ -276,7 +276,11 @@ namespace ChineseWeeklyPlanner
                 to.Add(Capture());
                 var restore = from[from.Count-1];
                 notes = new NoteDocument(body.Text,restore.Marks);
-                history = restore.History;
+                if(!Object.ReferenceEquals(archiveVersion,restore.History))
+                {
+                    archiveVersion=restore.History;
+                    history=archiveVersion.Materialize();
+                }
                 originals = restore.Originals;
                 from.RemoveAt(from.Count-1);
             }
@@ -367,7 +371,7 @@ namespace ChineseWeeklyPlanner
             toggled=-1;
             decorations.Children.Clear();
             body.OpacityMask = null;
-            if (notes.Boxes.Count == 0 || body.ActualHeight <= 0 || body.ActualWidth <= 0) return;
+            if (notes==null || notes.Boxes.Count == 0 || body.ActualHeight <= 0 || body.ActualWidth <= 0) return;
             string text = body.Text;
             var fade = new LinearGradientBrush { StartPoint=new Point(0,0), EndPoint=new Point(0,1) };
             var dim = Color.FromArgb(110,0,0,0);
@@ -390,8 +394,7 @@ namespace ChineseWeeklyPlanner
                 if (left.Top>=h) break;
                 bool done=notes.IsDone(key);
                 double middle=left.Top+left.Height/2;
-                int end=text.IndexOfAny(new[]{'\r','\n'},key);
-                if (end<0) end=text.Length;
+                int end=notes.LineEnd(key);
                 if (left.Bottom>0)
                 {
                     var check = new CheckBox { IsChecked=done, Width=16, Height=16, Cursor=Cursors.Hand,
@@ -564,6 +567,7 @@ namespace ChineseWeeklyPlanner
                 // ReadText treats an absent file as empty and creates no files.
                 RecoverPair();
                 history = savedHistory = Program.ReadText(file+".history");
+                archiveVersion=new ArchiveVersion(null,history);
                 ReadChecklist(Program.ReadText(file));
                 readFailed = false;
                 add.IsEnabled = true;

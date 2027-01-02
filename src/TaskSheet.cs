@@ -40,7 +40,9 @@ namespace ChineseWeeklyPlanner
           <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#778DE5DA'/></Trigger>
           <Trigger Property='IsKeyboardFocusWithin' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#8FF1DE'/></Trigger>
           <Trigger Property='IsEnabled' Value='False'><Setter TargetName='Frame' Property='Opacity' Value='0.65'/></Trigger>";
-        private static readonly ControlTemplate EditorTemplate=(ControlTemplate)XamlReader.Parse("<ControlTemplate "+TaskXml+@" TargetType='TextBox'>
+        private static ControlTemplate EditorTemplate { get { return cachedEditorTemplate.Value; } }
+        private static readonly Lazy<ControlTemplate> cachedEditorTemplate=new Lazy<ControlTemplate>(()=>
+            (ControlTemplate)XamlReader.Parse("<ControlTemplate "+TaskXml+@" TargetType='TextBox'>
             <Border Name='Frame' Background='#50091022' CornerRadius='12' BorderThickness='1' BorderBrush='#36FFFFFF' Padding='10,0'>
               <Grid>
                 <TextBlock Name='Hint' VerticalAlignment='Center' Text='{TemplateBinding Tag}' Foreground='#A9BDCC' Visibility='Collapsed' IsHitTestVisible='False'/>
@@ -48,8 +50,10 @@ namespace ChineseWeeklyPlanner
               </Grid>
             </Border>
             <ControlTemplate.Triggers><Trigger Property='Text' Value=''><Setter TargetName='Hint' Property='Visibility' Value='Visible'/></Trigger>"+FieldTriggers+@"</ControlTemplate.Triggers>
-            </ControlTemplate>");
-        private static readonly ControlTemplate ChoiceTemplate=(ControlTemplate)XamlReader.Parse("<ControlTemplate "+TaskXml+@" TargetType='ComboBox'>
+            </ControlTemplate>"));
+        private static ControlTemplate ChoiceTemplate { get { return cachedChoiceTemplate.Value; } }
+        private static readonly Lazy<ControlTemplate> cachedChoiceTemplate=new Lazy<ControlTemplate>(()=>
+            (ControlTemplate)XamlReader.Parse("<ControlTemplate "+TaskXml+@" TargetType='ComboBox'>
           <Grid>
             <Border x:Name='Frame' Background='#50091022' CornerRadius='11' BorderBrush='#36FFFFFF' BorderThickness='1'>
               <Grid>
@@ -78,8 +82,10 @@ namespace ChineseWeeklyPlanner
             </Trigger>
             <Trigger Property='Text' Value=''><Setter TargetName='Hint' Property='Visibility' Value='Visible'/></Trigger>
             <Trigger Property='IsDropDownOpen' Value='True'><Setter TargetName='Frame' Property='BorderBrush' Value='#8FF1DE'/></Trigger>"+FieldTriggers+@"</ControlTemplate.Triggers>
-        </ControlTemplate>");
-        private static readonly Style ChoiceRow=(Style)XamlReader.Parse("<Style "+TaskXml+@" TargetType='ComboBoxItem'>
+        </ControlTemplate>"));
+        private static Style ChoiceRow { get { return cachedChoiceRow.Value; } }
+        private static readonly Lazy<Style> cachedChoiceRow=new Lazy<Style>(()=>
+            (Style)XamlReader.Parse("<Style "+TaskXml+@" TargetType='ComboBoxItem'>
           <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ComboBoxItem'>
             <Border x:Name='Row' TextElement.Foreground='#F3F7FF' CornerRadius='7' Background='Transparent' Padding='8,6'>
               <ContentPresenter/>
@@ -88,9 +94,11 @@ namespace ChineseWeeklyPlanner
               <Trigger Property='IsSelected' Value='True'><Setter TargetName='Row' Property='Background' Value='#429AF1DC'/><Setter Property='Foreground' Value='#97F9E5'/></Trigger>
               <Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Row' Property='Background' Value='#30A5ECE1'/></Trigger>
             </ControlTemplate.Triggers>
-          </ControlTemplate></Setter.Value></Setter></Style>");
+          </ControlTemplate></Setter.Value></Setter></Style>"));
         internal static ControlTemplate SwitchSkin(){return DeadlineTemplate;}
-        private static readonly ControlTemplate DeadlineTemplate=(ControlTemplate)XamlReader.Parse("<ControlTemplate "+TaskXml+@" TargetType='CheckBox'>
+        private static ControlTemplate DeadlineTemplate { get { return cachedDeadlineTemplate.Value; } }
+        private static readonly Lazy<ControlTemplate> cachedDeadlineTemplate=new Lazy<ControlTemplate>(()=>
+            (ControlTemplate)XamlReader.Parse("<ControlTemplate "+TaskXml+@" TargetType='CheckBox'>
           <StackPanel Orientation='Horizontal' Background='Transparent' Cursor='Hand'>
             <Border x:Name='Track' Width='32' Height='19' CornerRadius='10' Background='#55A7BACA' Margin='0,0,7,0'>
               <Ellipse x:Name='Handle' Fill='White' Width='15' Height='15' HorizontalAlignment='Left' Margin='2,0'/>
@@ -101,8 +109,10 @@ namespace ChineseWeeklyPlanner
             <Trigger Property='IsChecked' Value='True'><Setter TargetName='Track' Property='Background' Value='#209E90'/><Setter TargetName='Handle' Property='HorizontalAlignment' Value='Right'/></Trigger>
             <Trigger Property='IsKeyboardFocused' Value='True'><Setter Property='Foreground' Value='#8FF1DE'/></Trigger>
           </ControlTemplate.Triggers>
-        </ControlTemplate>");
-        private static readonly ControlTemplate DateTemplate=(ControlTemplate)XamlReader.Parse("<ControlTemplate "+TaskXml+@" TargetType='DatePicker'>
+        </ControlTemplate>"));
+        private static ControlTemplate DateTemplate { get { return cachedDateTemplate.Value; } }
+        private static readonly Lazy<ControlTemplate> cachedDateTemplate=new Lazy<ControlTemplate>(()=>
+            (ControlTemplate)XamlReader.Parse("<ControlTemplate "+TaskXml+@" TargetType='DatePicker'>
             <Grid x:Name='PART_Root'>
               <Border x:Name='Frame' Background='#50091022' BorderBrush='#36FFFFFF' BorderThickness='1' CornerRadius='11'>
                 <DockPanel>
@@ -124,7 +134,7 @@ namespace ChineseWeeklyPlanner
               </Border>
               <Popup x:Name='PART_Popup' Placement='Bottom' AllowsTransparency='True' StaysOpen='False'/>
             </Grid>
-            <ControlTemplate.Triggers>"+FieldTriggers+@"</ControlTemplate.Triggers></ControlTemplate>");
+            <ControlTemplate.Triggers>"+FieldTriggers+@"</ControlTemplate.Triggers></ControlTemplate>"));
 
         private static void StyleChoice(ComboBox box){
             box.Template=ChoiceTemplate;box.ItemContainerStyle=ChoiceRow;

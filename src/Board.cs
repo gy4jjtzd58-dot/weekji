@@ -12,8 +12,15 @@ namespace ChineseWeeklyPlanner
     internal sealed partial class GlassWeekWindow
     {
         private static bool IsOverdue(PlanItem i){
-            return i.Day<DateTime.Today || (i.Day==DateTime.Today && i.Deadline && i.Clock!="" &&
-                String.CompareOrdinal(i.End==""?i.Clock:i.End,DateTime.Now.ToString("HH:mm",System.Globalization.CultureInfo.InvariantCulture))<0);
+            var now=DateTime.Now;
+            string clock=null;
+            return IsOverdue(i,now,ref clock);
+        }
+        private static bool IsOverdue(PlanItem i,DateTime now,ref string clock){
+            if(i.Day!=now.Date)return i.Day<now.Date;
+            if(!i.Deadline || i.Clock=="")return false;
+            if(clock==null)clock=now.ToString("HH:mm",System.Globalization.CultureInfo.InvariantCulture);
+            return String.CompareOrdinal(i.End==""?i.Clock:i.End,clock)<0;
         }
         private StackPanel FindBlock(string id){
             foreach(var panel in taskCells)if(panel!=null)
@@ -56,7 +63,7 @@ namespace ChineseWeeklyPlanner
             try{book.Commit(new PlanItem[0],null,ids);DrawTasks();}
             catch(Exception ex){MessageBox.Show(this,ex.Message,"未保存");}
         }
-        private void BindMove(StackPanel block,PlanItem item,ContextMenu menu){
+        private void AddOrderingCommands(PlanItem item,ContextMenu menu){
             var sort=new MenuItem{Header="此格按时间排序"};
             sort.Click+=delegate{ResetOrder((item.Day.Value-displayedMonday).Days,item.Slot);};
             menu.Items.Insert(1,sort);
@@ -64,6 +71,8 @@ namespace ChineseWeeklyPlanner
                 var stop=new MenuItem{Header="停止后续重复…"};
                 stop.Click+=delegate{StopSeries(item);};menu.Items.Insert(2,stop);
             }
+        }
+        private void BindMove(StackPanel block,PlanItem item){
             Point? origin=null;
             block.PreviewMouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){
                 origin=null;
@@ -129,9 +138,7 @@ namespace ChineseWeeklyPlanner
             paint.GradientStops.Add(new GradientStop(Colors.Transparent,Math.Min(1,3/Math.Max(1,row.ActualHeight))));
             row.Background=paint;
         }
-        private void BindCell(Border cell,StackPanel tasks,int d,int p,ContextMenu menu){
-            var sort=new MenuItem{Header="此格按时间排序"};
-            sort.Click+=delegate{ResetOrder(d,p);};menu.Items.Add(sort);
+        private void BindCell(Border cell,StackPanel tasks,int d,int p){
             cell.MouseEnter+=delegate{cell.BorderBrush=CellEdge(cell,true);};
             cell.MouseLeave+=delegate{if(targetCell!=cell)cell.BorderBrush=CellEdge(cell,false);};
             cell.AllowDrop=true;
@@ -139,9 +146,11 @@ namespace ChineseWeeklyPlanner
                 if(dragId==null)return;
                 e.Handled=true;e.Effects=DragDropEffects.Move;
                 ClearTarget();targetCell=cell;cell.BorderBrush=AccentInk;
-                var scroll=(ScrollViewer)cell.Child;
-                double y=e.GetPosition(scroll).Y;
-                if(y<10)scroll.LineUp();else if(y>scroll.ActualHeight-10)scroll.LineDown();
+                var scroll=cell.Child as ScrollViewer;
+                if(scroll!=null){
+                    double y=e.GetPosition(scroll).Y;
+                    if(y<10)scroll.LineUp();else if(y>scroll.ActualHeight-10)scroll.LineDown();
+                }
                 InsertAt(tasks,e,true);
             };
             cell.PreviewDragLeave+=delegate{if(targetCell==cell)ClearTarget();};

@@ -20,11 +20,11 @@ $iconPath = Join-Path $projectRoot 'assets\weekji.ico'
 $branding = @(('/win32icon:' + $iconPath), ('/resource:' + $iconPath + ',ChineseWeeklyPlanner.weekji.ico'))
 $source = @('WeekEditor.cs', 'LocalTasks.cs', 'QuickEntryRules.cs', 'TaskView.cs', 'TaskSheet.cs', 'Schedule.cs', 'Board.cs', 'Contrast.cs', 'DesktopStyle.cs', 'SmoothBorder.cs', 'TaskTests.cs', 'GlassWeekWindow.cs', 'QuickNotesPanel.cs', 'NoteDocument.cs', 'NotesHistory.cs', 'GlassControls.cs', 'Updates.cs', 'LoginStart.cs', 'VisibilityShortcut.cs', 'DesktopGlassHost.cs', 'PlannerApplication.cs', 'AppearanceSettings.cs', 'AppearanceSettingsWindow.cs', 'DesktopEnvironmentMonitor.cs', 'AppBrand.cs', 'AssemblyInfoWeekJi.cs') | ForEach-Object { Join-Path (Join-Path $projectRoot 'src') $_ }
 $output = Join-Path $applicationFolder 'WeekJi.exe'
-& $compiler /nologo /target:winexe /optimize+ /codepage:65001 $references $branding ('/out:' + $output) $source
+& $compiler /nologo /platform:x86 /target:winexe /optimize+ /codepage:65001 $references $branding ('/out:' + $output) $source
 if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed.' }
 $testOutput = Join-Path $applicationFolder 'WeekJi.Test.exe'
 try {
-    & $compiler /nologo /target:exe /optimize+ /codepage:65001 $references $branding ('/out:' + $testOutput) $source
+    & $compiler /nologo /platform:x86 /target:exe /optimize+ /codepage:65001 $references $branding ('/out:' + $testOutput) $source
     if ($LASTEXITCODE -ne 0) { throw 'Verification compilation failed.' }
     & $testOutput --self-test
     if ($LASTEXITCODE -ne 0) { throw 'Content persistence verification failed.' }

@@ -454,36 +454,29 @@ namespace ChineseWeeklyPlanner
                         TextWrapping = TextWrapping.Wrap,
                         LineHeight = 26
                     };
-                    ScrollViewer scroll = new ScrollViewer
-                    {
-                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                        CanContentScroll = false,
-                        Focusable = false,
-                        Content = new StackPanel(),
-                        Background = Brushes.Transparent
-                    };
-                    var stack = (StackPanel)scroll.Content;
+                    var stack = new StackPanel();
                     var tasks = new StackPanel();
                     taskCells[day,period] = tasks;
                     stack.Children.Add(tasks);
                     stack.Children.Add(text);
-                    DesktopStyle.Scroll(scroll);
-                    cell.Child = scroll;
+                    cell.Child = stack;
                     cell.SizeChanged+=delegate{
                         bool small=cell.ActualWidth<91;
                         cell.Padding=small?new Thickness(3,2,1,2):new Thickness(6,3,4,3);
                         cell.CornerRadius=new CornerRadius(small?12:20);
                     };
-                    var options = Glass.Menu();
-                    var create = new MenuItem {Header="新建任务"};
-                    create.Click += delegate { NewAt(editDay,editPeriod); };
-                    options.Items.Add(create);
-                    var note = new MenuItem {Header="编辑格子原文"};
-                    note.Click += delegate { OpenSlot(editDay,editPeriod); };
-                    options.Items.Add(note);
-                    cell.ContextMenu = options;
-                    BindCell(cell,tasks,editDay,editPeriod,options);
+                    Glass.DeferredMenu(cell,delegate(ContextMenu options){
+                        var create = new MenuItem {Header="新建任务"};
+                        create.Click += delegate { NewAt(editDay,editPeriod); };
+                        options.Items.Add(create);
+                        var note = new MenuItem {Header="编辑格子原文"};
+                        note.Click += delegate { OpenSlot(editDay,editPeriod); };
+                        options.Items.Add(note);
+                        var sort=new MenuItem{Header="此格按时间排序"};
+                        sort.Click+=delegate{ResetOrder(editDay,editPeriod);};
+                        options.Items.Add(sort);
+                    });
+                    BindCell(cell,tasks,editDay,editPeriod);
                     cell.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
                     {
                         if (e.ClickCount != 2 || tasks.IsMouseOver || e.OriginalSource is Thumb) return;
@@ -591,6 +584,8 @@ namespace ChineseWeeklyPlanner
             }
             PaintContrast();
             PaintToday(DateTime.Now);
+            // Font, wallpaper contrast and checkbox colors affect every visible task.
+            Array.Clear(renderedCells,0,renderedCells.Length);
             DrawTasks();
         }
 
@@ -935,6 +930,35 @@ namespace ChineseWeeklyPlanner
             }
         }
 
+        // Keep the border as a full-sized drop target even without a scroll host.
+        // Populate on the first task or text, and release the template on empty.
+        private void SyncCellScroll(int day,int period)
+        {
+            var cell=cellBorders[day,period];
+            var scroll=cell.Child as ScrollViewer;
+            bool needed=taskCells[day,period].Children.Count!=0 ||
+                cellText[day,period].Visibility!=Visibility.Collapsed;
+            if(needed && scroll==null)
+            {
+                var stack=(StackPanel)cell.Child;
+                cell.Child=null;
+                scroll=new ScrollViewer {
+                    VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+                    HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
+                    CanContentScroll=false, Focusable=false,
+                    Content=stack, Background=Brushes.Transparent
+                };
+                DesktopStyle.Scroll(scroll);
+                cell.Child=scroll;
+            }
+            else if(!needed && scroll!=null)
+            {
+                var stack=(StackPanel)scroll.Content;
+                scroll.Content=null;
+                cell.Child=stack;
+            }
+        }
+
         private void SetCellText(int day, int period, string value)
         {
             bool empty = String.IsNullOrWhiteSpace(value);
@@ -942,6 +966,7 @@ namespace ChineseWeeklyPlanner
             cellText[day, period].Text = empty ? String.Empty : value;
             cellText[day, period].FontSize = appearance.FontSize;
             cellText[day, period].Opacity = empty ? 0.4 : 1;
+            SyncCellScroll(day,period);
         }
 
         private void ShowReadErrorIfEmpty(int day, int period)
@@ -952,6 +977,7 @@ namespace ChineseWeeklyPlanner
             cellText[day, period].Visibility = Visibility.Visible;
             cellText[day, period].FontSize = 13;
             cellText[day, period].Opacity = 0.55;
+            SyncCellScroll(day,period);
         }
 
         private void OpenSlot(int day, int period)
@@ -1020,7 +1046,13 @@ namespace ChineseWeeklyPlanner
                     Color.FromArgb(AppearanceSettings.BackgroundAlpha(appearance, 1.0 / 3.0), 255, 255, 255));
         }
 
+        [ThreadStatic] private static Style sharedButtonStyle;
         internal static Style CreateButtonStyle()
+        {
+            if(sharedButtonStyle==null) sharedButtonStyle=BuildButtonStyle();
+            return sharedButtonStyle;
+        }
+        private static Style BuildButtonStyle()
         {
             return (Style)XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>
               <Setter Property='Background' Value='#10FFFFFF'/>
