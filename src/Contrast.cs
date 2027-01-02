@@ -66,16 +66,24 @@ namespace ChineseWeeklyPlanner
                 if(!CanMonitorContent || WindowState==WindowState.Minimized)return;
                 CheckToday();
                 if(contrastMode==2)SampleContrast();
-                int n=book.Items.Count(i=>!i.Done && IsOverdue(i));
-                if(n!=lateCount)UpdateCounts();
+                UpdateCounts(true);
             };
             Loaded+=delegate{timer.Start();Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,new Action(SampleContrast));};
             Closed+=delegate{timer.Stop();};
         }
         private int lateCount;
-        private void UpdateCounts(){
-            int pending=book.Items.Count(i=>!i.Done && !i.Day.HasValue);
-            lateCount=book.Items.Count(i=>!i.Done && IsOverdue(i));
+        private void UpdateCounts(bool periodic=false){
+            // Use one timestamp for the whole scan and only format it for timed deadlines.
+            var now=DateTime.Now;
+            int pending=0,late=0;
+            string clock=null;
+            foreach(var item in book.Items){
+                if(item.Done)continue;
+                if(!item.Day.HasValue)pending++;
+                else if(IsOverdue(item,now,ref clock))late++;
+            }
+            if(periodic && late==lateCount)return;
+            lateCount=late;
             listButton.Content="待办 "+pending+"   ·   逾期 "+lateCount;
             listButton.Foreground=lateCount>0?WarningInk:AccentInk;
         }

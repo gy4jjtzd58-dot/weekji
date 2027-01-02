@@ -67,10 +67,11 @@ namespace ChineseWeeklyPlanner
             var marks = new Dictionary<int, bool>();
             int removed = 0;
             string text = Lines.Replace(stored, delegate(Match line) {
-                bool done = line.Value.StartsWith(Checked, StringComparison.Ordinal);
-                if (!done && !line.Value.StartsWith(Unchecked, StringComparison.Ordinal)) return line.Value;
-                string rest = line.Value.Substring(Checked.Length);
-                if (String.IsNullOrWhiteSpace(rest)) return line.Value;
+                string value = line.Value;
+                bool done = value.StartsWith(Checked, StringComparison.Ordinal);
+                if (!done && !value.StartsWith(Unchecked, StringComparison.Ordinal)) return value;
+                string rest = value.Substring(Checked.Length);
+                if (String.IsNullOrWhiteSpace(rest)) return value;
                 marks.Add(line.Index - removed, done);
                 removed += Checked.Length;
                 return rest;
@@ -104,9 +105,10 @@ namespace ChineseWeeklyPlanner
             else Marks[key] = !IsDone(key);
         }
 
+        private static readonly char[] Breaks={'\r','\n'};
         internal int LineEnd(int start)
         {
-            int end = Text.IndexOfAny(new[]{'\r','\n'}, start);
+            int end = Text.IndexOfAny(Breaks, start);
             return end < 0 ? Text.Length : end;
         }
 
